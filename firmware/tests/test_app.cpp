@@ -1749,6 +1749,29 @@ TEST("app: a question or a short card over a reply keeps its tap") {
   }
 }
 
+TEST("settings: a swipe up on the idle screen opens the menu without recording") {
+  Rig r(Rig::touch_profile());
+  r.bring_online(true);
+  hg::TouchGestures touch(r.app);
+  touch.update(true, 160, 200, r.fake.clock);
+  for (int y = 190; y >= 120; y -= 10) touch.update(true, 160, y, r.fake.clock);  // a sampled swipe, not one jump
+  touch.update(false, 0, 0, r.fake.clock);
+  CHECK(r.app.screen() == hg::Screen::Settings);
+  CHECK(!r.fake.mic_on);
+
+  // A question owns the screen: the same swipe must not open settings or answer it.
+  Rig q(Rig::touch_profile());
+  q.bring_online(true);
+  q.server(R"({"type":"prompt","id":"p1","title":"Allow?","text":"Continue?"})");
+  q.advance(700);
+  hg::TouchGestures qtouch(q.app);
+  qtouch.update(true, 160, 200, q.fake.clock);
+  q.advance(10);
+  qtouch.update(true, 160, 120, q.fake.clock);
+  qtouch.update(false, 0, 0, q.fake.clock);
+  CHECK(q.app.screen() == hg::Screen::Prompt);
+}
+
 TEST("app: a long reply spoken under the caption gives its first page the whole reading time after the speech") {
   Rig r;
   r.bring_online(true);

@@ -2,6 +2,8 @@
 // screen is the main input:
 //
 //   hold the title     local settings after one second
+//   swipe up           on the main screen, local settings (not on a question, update or
+//                      another screen that owns the gesture)
 //   hold elsewhere     TALK, held for as long as the finger stays down (on the name too)
 //   quick tap          a TALK press and release (answers "yes" to a question); on the
 //                      name under the mascot it opens the profile grid instead; on the
@@ -54,7 +56,10 @@ class TouchGestures {
   void tick(uint32_t now_ms);
 
  private:
-  enum class State : uint8_t { Idle, Pending, Settings, Picker, PickerDrag, Side, List, ListDrag, Camera, Choice, ChoiceDrag, ChoiceScroll, Talk, Swipe, Ignored };
+  enum class State : uint8_t {
+    Idle, Pending, Settings, Picker, PickerDrag, Side, Up, List, ListDrag, Camera, Choice, ChoiceDrag, ChoiceScroll, Talk,
+    Swipe, Ignored
+  };
   void press(Button b);
   void release(Button b);
 

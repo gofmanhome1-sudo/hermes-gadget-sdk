@@ -162,10 +162,23 @@ void TouchGestures::update(bool touching, int x, int y, uint32_t now_ms) {
         tick(now_ms);
       }
       break;
+    case State::Up:
+      if (-dy >= cfg_.swipe_px && std::abs(dx) < -dy && app_.settings_swipe_opens()) {
+        state_ = State::Ignored;
+        app_.open_settings();
+      } else if (std::abs(dx) > cfg_.slop_px || dy > cfg_.slop_px) {
+        state_ = State::Ignored;
+      }
+      break;
     case State::Pending:
       if (swiped_down) {
         state_ = State::Swipe;
         press(Button::Cancel);
+      } else if (!from_clock_ && -dy >= cfg_.swipe_px && std::abs(dx) < -dy && app_.settings_swipe_opens()) {
+        state_ = State::Ignored;
+        app_.open_settings();
+      } else if (!from_clock_ && dy < -cfg_.slop_px && std::abs(dx) < -dy && app_.settings_swipe_opens()) {
+        state_ = State::Up;
       } else if (std::abs(dx) > cfg_.slop_px || std::abs(dy) > cfg_.slop_px) {
         // Neither a hold nor a downward swipe yet: a sideways one may open the profile grid (from
         // right to left) or the widgets (from left to right), or page the widgets; wait for a

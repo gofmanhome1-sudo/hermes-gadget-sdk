@@ -29,6 +29,20 @@ bool App::settings_title_hit(int x, int y) const {
   return ui_ && settings_hold_live() && !camera_open_ && ui_->title_hit(x, y);
 }
 
+bool App::settings_swipe_opens() const {
+  if (!settings_hold_live() || camera_open_ || menu_ != Menu::Closed) return false;
+  switch (model_.screen) {
+    case Screen::Ready:
+    case Screen::Offline:
+    case Screen::Connecting:
+    case Screen::Error:
+    case Screen::Pairing:
+      return true;
+    default:
+      return false;
+  }
+}
+
 // Steps over the items this board can't offer.
 bool App::menu_offered(Menu item) const {
   switch (item) {

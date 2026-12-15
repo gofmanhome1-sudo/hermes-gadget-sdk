@@ -213,6 +213,9 @@ class App {
   void close_settings();
   bool settings_open() const { return menu_ != Menu::Closed; }
   bool settings_title_hit(int x, int y) const;
+  // A swipe up on the main screen opens the settings menu, as the title hold does. Off on
+  // questions, updates, the camera and other screens that own the gesture.
+  bool settings_swipe_opens() const;
   // Touch on the settings list (TouchGestures), in panel coordinates. While it is
   // live (open, no hardware check running), a press starts a touch; a drag scrolls
   // the list with the finger, or moves the selected row's slider when the press
