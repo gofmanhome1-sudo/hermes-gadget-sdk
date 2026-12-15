@@ -333,7 +333,22 @@ def two_profile_gateway(tmp_path, request):
 
 # The device's own chat is marked with the picked profile, which Hermes versions with native session
 # admission accept only through validate_native_profile_route (NousResearch/hermes-agent#147690).
+def _profile_route_hook() -> bool:
+    """Whether this Hermes build consults the plugin's validate_native_profile_route hook when it
+    admits a native session for another profile (NousResearch/hermes-agent#147690)."""
+    probe = ("import pathlib, hermes_cli\n"
+             "root = pathlib.Path(hermes_cli.__file__).resolve().parent.parent\n"
+             "hits = [p for p in root.rglob('*.py')\n"
+             "        if 'validate_native_profile_route' in p.read_text(encoding='utf-8', errors='replace')]\n"
+             "print(bool(hits))")
+    r = subprocess.run([str(VENV_PY), "-c", probe], capture_output=True, text=True, timeout=180)
+    return r.stdout.strip().endswith("True")
+
+
 def test_a_device_switches_to_a_second_profile_and_that_profile_answers(two_profile_gateway, make_sim):
+    if not _profile_route_hook():
+        pytest.skip("This Hermes build lacks the validate_native_profile_route hook "
+                    "(NousResearch/hermes-agent#147690); switching to a second profile is unavailable")
     from hermes_gadget_plugin.face import ProfileFace
 
     gateway = two_profile_gateway

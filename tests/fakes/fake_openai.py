@@ -66,6 +66,12 @@ def _last_user_text(messages: list) -> str:
     return ""
 
 
+def _user_words(messages: list) -> str:
+    """The last user message with Hermes's bracketed context notes stripped; what the user said."""
+    return " ".join(line for line in _last_user_text(messages).strip().splitlines()
+                    if line.strip() and not line.startswith("["))
+
+
 def _text_of(message: dict) -> str:
     content = message.get("content")
     if isinstance(content, list):
@@ -110,8 +116,8 @@ def plan_reply(body: dict) -> dict:
     if wanted and "tool_call" in tools:
         # Plugin tools sit behind Hermes's tool-search bridge; call through it.
         return {"tool_call": ("tool_call", {"calls": [{"name": wanted[0], "arguments": wanted[1]}]})}
-    # Hermes may wrap the user's words with context notes; echo the lines that are not notes.
-    said = " ".join(line for line in text.strip().splitlines() if line.strip() and not line.startswith("["))
+    # Hermes may append context notes after the user's words; echo the lines that are not notes.
+    said = _user_words(messages)
     return {"content": f"Hello from the test model. You said: {said[:200]}"}
 
 
@@ -149,7 +155,7 @@ class Handler(BaseHTTPRequestHandler):
             body = json.loads(raw or b"{}")
             messages = body.get("messages") or []
             summary.update(model=body.get("model"), tools=sorted(t.get("function", {}).get("name", "") for t in body.get("tools") or []),
-                           user=_last_user_text(messages)[-200:], interpreter=is_interpreting(messages),
+                           user=_user_words(messages)[-200:], interpreter=is_interpreting(messages),
                            # the conversation so far, to check what a chat's history holds
                            history=" | ".join(_text_of(m) for m in messages if m.get("role") != "system")[-4000:])
         elif path.endswith("/audio/transcriptions"):
