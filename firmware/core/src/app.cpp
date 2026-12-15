@@ -306,6 +306,8 @@ void App::begin() {
   }
   device_id_ = proto::device_id_for_key(key_.data(), key_.size());
   load_settings();
+  wifi_ssid_edit_ = setting("wifi_ssid", "");
+  wifi_pass_edit_ = setting("wifi_pass", "");
   agent_profile_ = setting("profile", "default");  // shown until Hermes confirms it; not a console setting
 
   if (hal_.speaker) {
@@ -1891,6 +1893,14 @@ void App::on_button(Button button, bool pressed, bool touch) {
     if (button == Button::Cancel && !pressed) close_phone_pairing();
     return;
   }
+  if (text_input_open()) {
+    if (button == Button::Cancel && !pressed) {
+      text_input_cancel();
+      return;
+    }
+    update_model();
+    return;
+  }
   const auto bit = static_cast<uint8_t>(1u << static_cast<unsigned>(button));
   // What a widget page left open showed at rest, before this press ends the rest: a widget's
   // index, -2 for the clock face's turn, -1 when not resting.
@@ -2947,6 +2957,9 @@ void App::update_model() {
   m.animate = animation_;
   m.progress_permille = -1;
   m.flash = false;
+  m.text_input.clear();
+  m.text_input_page = 0;
+  m.text_input_secret = false;
   m.battery = m.face_battery = -1;
   m.battery_charging = m.battery_low = false;
   m.battery_icon = battery_display_ != BatteryIndicator::Percentage;
@@ -3003,6 +3016,17 @@ void App::update_model() {
     }
     m.hint = profile_.touch_screen ? std::string(tr(Msg::SwipeDownToCancel)) : tr(Msg::ButtonToCancel, {cancel});
     render(m);
+    return;
+  }
+  if (text_input_open()) {
+    m.screen = Screen::TextInput;
+    m.headline = tr(text_input_target_ == TextInputTarget::WifiNetwork ? Msg::WifiNetwork : Msg::WifiPassword);
+    m.text_input = text_input_text_;
+    m.text_input_page = text_input_page_;
+    m.text_input_secret = text_input_target_ == TextInputTarget::WifiPassword;
+    m.settings_hold = false;
+    m.hint = profile_.touch_screen ? std::string(tr(Msg::SwipeDownToCancel)) : tr(Msg::ButtonToCancel, {cancel});
+    if (!display_sleeping_) render(m);
     return;
   }
   if (settings_open()) {
@@ -3608,6 +3632,13 @@ std::string App::console(std::string_view raw) {
       // These keys hold the first saved network: bring the list in line.
       WifiNetworks networks = WifiNetworks::load(*hal_.storage);
       if (networks.dirty()) networks.save(*hal_.storage);
+      if (!networks.empty()) {
+        wifi_ssid_edit_ = networks.all()[0].ssid;
+        wifi_pass_edit_ = networks.all()[0].password;
+      } else {
+        wifi_ssid_edit_.clear();
+        wifi_pass_edit_.clear();
+      }
     }
     if (key == "server" || key == "token") {
       // Reconnect with the new endpoint or credentials.

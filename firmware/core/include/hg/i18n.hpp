@@ -131,6 +131,9 @@ namespace hg::i18n {
   X(PowerOffIntro,          "Shut down the board. Use its PWR key to turn it on again.") \
   X(WifiSetup,              "Wi-Fi setup") \
   X(WifiSetupIntro,         "Start a temporary network to configure this device with your phone.") \
+  X(WifiNetwork,            "Wi-Fi network") \
+  X(WifiPassword,           "Wi-Fi password") \
+  X(WifiConnect,            "Connect Wi-Fi") \
   X(PhoneApp,               "Phone app") \
   X(NoPhonePaired,          "No phone paired.\nSelect to pair one over Bluetooth.") \
   X(PhoneConnected,         "Phone connected.") \

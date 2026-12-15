@@ -1772,6 +1772,87 @@ TEST("settings: a swipe up on the idle screen opens the menu without recording")
   CHECK(q.app.screen() == hg::Screen::Prompt);
 }
 
+TEST("settings: touchscreen Wi-Fi fields take a network and password on the on-screen keyboard") {
+  Rig r(Rig::touch_profile());
+  r.fake.make_panel(320, 480);  // the keyboard needs vertical room: the 320x240 touch profile is too short
+  r.bring_online(true);
+  CHECK(r.app.open_settings());
+  auto select = [&](const std::string& name) {
+    for (int i = 0; i < 50 && r.app.model().detail != name; ++i) {
+      r.app.on_button(hg::Button::Down, true);
+      r.app.on_button(hg::Button::Down, false);
+    }
+    return r.app.model().detail == name;
+  };
+  auto activate = [&] {
+    r.app.on_button(hg::Button::Talk, true);
+    r.app.on_button(hg::Button::Talk, false);
+  };
+  CHECK(select("Wi-Fi network"));
+  activate();
+  CHECK(r.app.text_input_open());
+  CHECK(r.app.screen() == hg::Screen::TextInput);
+  CHECK_EQ(r.app.model().headline, std::string("Wi-Fi network"));
+  CHECK(!r.app.model().text_input_secret);
+
+  hg::TouchGestures touch(r.app);
+  auto tap = [&](int x, int y) {
+    touch.update(true, x, y, r.fake.clock);
+    r.advance(10);
+    touch.update(false, 0, 0, r.fake.clock);
+    r.advance(10);
+  };
+  tap(44, 415);    // page: abc -> ABC
+  tap(40, 275);    // A
+  tap(44, 415);    // page: ABC -> #+=
+  tap(25, 135);    // !
+  CHECK_EQ(r.app.model().text_input, std::string("A!"));
+  tap(219, 415);   // CLR
+  CHECK(r.app.model().text_input.empty());
+  tap(44, 415);    // back to abc
+  tap(100, 345);   // x, discarded by the swipe below
+  CHECK_EQ(r.app.model().text_input, std::string("x"));
+  // Swiping down leaves the editor and keeps what was saved in the field.
+  touch.update(true, 160, 200, r.fake.clock);
+  r.advance(10);
+  for (int y = 230; y <= 310; y += 20) touch.update(true, 160, y, r.fake.clock);
+  touch.update(false, 0, 0, r.fake.clock);
+  CHECK(!r.app.text_input_open());
+  CHECK(r.app.settings_open());
+  CHECK(!r.fake.mic_on);
+  activate();
+  CHECK(r.app.text_input_open());
+  CHECK(r.app.model().text_input.empty());  // the cancelled edit was not saved
+  // 320x480: s = 2, every key 26 px wide and 66 px tall; keys are centred in their rows.
+  tap(190, 275);  // h
+  tap(265, 205);  // o
+  tap(250, 345);  // m
+  tap(85, 205);   // e
+  CHECK_EQ(r.app.model().text_input, std::string("home"));
+  tap(275, 415);  // OK
+  CHECK(!r.app.text_input_open());
+  CHECK_EQ(r.app.model().detail, std::string("Wi-Fi network"));
+  CHECK_EQ(r.app.model().body, std::string("home"));
+
+  CHECK(select("Wi-Fi password"));
+  activate();
+  CHECK(r.app.text_input_open());
+  CHECK(r.app.model().text_input_secret);
+  for (int i = 0; i < 8; ++i) tap(25 + i * 30, 135);  // 1..8
+  CHECK_EQ(r.app.model().text_input, std::string("12345678"));
+  tap(275, 415);  // OK
+  CHECK(!r.app.text_input_open());
+  CHECK_EQ(r.app.model().detail, std::string("Wi-Fi password"));
+  CHECK_EQ(r.app.model().body, std::string("******"));
+
+  CHECK(select("Connect Wi-Fi"));
+  activate();
+  CHECK(!r.app.settings_open());
+  CHECK(r.fake.kv["wifi_nets"].find("\"ssid\":\"home\"") != std::string::npos);
+  CHECK(r.fake.kv["wifi_nets"].find("\"pass\":\"12345678\"") != std::string::npos);
+  CHECK_EQ(r.fake.kv["wifi_ssid"], std::string("home"));
+}
+
 TEST("app: a long reply spoken under the caption gives its first page the whole reading time after the speech") {
   Rig r;
   r.bring_online(true);

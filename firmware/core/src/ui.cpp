@@ -411,6 +411,59 @@ uint16_t caption_color(Screen s) {
   }
 }
 
+struct TextKeyCell {
+  int x = 0, y = 0, w = 0, h = 0;
+  char ch = 0;
+  TextKey key = TextKey::None;
+};
+
+// The on-screen keyboard's rows for a page: digits stay in both letter pages. Most keys have
+// ten columns; the shorter letter rows are centred.
+std::vector<std::string> text_key_rows(uint8_t page) {
+  if (page == 2) return {"!@#$%^&*()", "-_=+[]{};:", "'\"<>,.?/\\|", "`~"};
+  if (page == 1) return {"1234567890", "QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM"};
+  return {"1234567890", "qwertyuiop", "asdfghjkl", "zxcvbnm"};
+}
+
+int text_input_field_h(const UiLayout& l) {
+  return Canvas::line_height(l.scale + 1) + 3 * l.scale;
+}
+
+std::vector<TextKeyCell> text_input_keys(int w, int h, const UiLayout& l, uint8_t page) {
+  const int s = l.scale;
+  const int margin = 4 * s;
+  const int gap = 2 * s;
+  const int field_h = text_input_field_h(l);
+  const int grid_top = l.top_h + l.header_h + margin + field_h + 2 * s;
+  const int grid_bottom = h - l.bottom_h - margin;
+  const int kh = std::max(1, (grid_bottom - grid_top - 4 * gap) / 5);
+  const int kw = std::max(1, (w - 2 * margin - 9 * gap) / 10);
+  std::vector<TextKeyCell> out;
+  int y = grid_top;
+  for (const std::string& row : text_key_rows(page)) {
+    const int n = static_cast<int>(row.size());
+    const int row_w = n * kw + (n - 1) * gap;
+    int x = (w - row_w) / 2;
+    for (char ch : row) {
+      out.push_back({x, y, kw, kh, ch, TextKey::Char});
+      x += kw + gap;
+    }
+    y += kh + gap;
+  }
+  const int cw = std::max(1, (w - 2 * margin - 4 * gap) / 5);
+  int x = margin;
+  out.push_back({x, y, cw, kh, 0, TextKey::Page});
+  x += cw + gap;
+  out.push_back({x, y, cw, kh, 0, TextKey::Space});
+  x += cw + gap;
+  out.push_back({x, y, cw, kh, 0, TextKey::Backspace});
+  x += cw + gap;
+  out.push_back({x, y, cw, kh, 0, TextKey::Clear});
+  x += cw + gap;
+  out.push_back({x, y, cw, kh, 0, TextKey::Done});
+  return out;
+}
+
 }  // namespace
 
 const char* screen_name(Screen s) {
@@ -431,6 +484,7 @@ const char* screen_name(Screen s) {
     case Screen::Settings: return "settings";
     case Screen::Camera: return "camera";
     case Screen::Setup: return "setup";
+    case Screen::TextInput: return "text_input";
     case Screen::Dashboard: return "dashboard";
     case Screen::Widget: return "widget";
     case Screen::Profiles: return "profiles";
@@ -719,6 +773,8 @@ void Ui::draw_frame(const UiModel& m) {
   Hash content;
   content.val(m.screen).add(m.detail).add(m.body).val(m.body_scale).add(m.code).val(m.scroll).val(m.color_test)
       .val(m.qr ? m.qr->size : 0);
+  if (m.screen == Screen::TextInput)
+    content.add(m.text_input).val(m.text_input_page).val(m.text_input_secret);
   if (!m.items.empty() || m.card_progress >= 0 || m.card_qr) {
     content.val(m.card_progress).val(m.item_sel);
     for (const std::string& item : m.items) content.add(item);
@@ -1005,6 +1061,7 @@ void Ui::draw_indicator(Canvas& c, const UiModel& m, int cx, int cy, int r) {
     case Screen::Camera:  // the area between the bars belongs to the camera/App; see draw_frame
     case Screen::Settings:
     case Screen::Setup:
+    case Screen::TextInput:
     case Screen::Profiles:
     case Screen::Alarm:
     case Screen::Clock:
@@ -1093,6 +1150,10 @@ void Ui::draw_content(Canvas& c, const UiModel& m) {
     draw_settings(c, m, y0, y1);
     return;
   }
+  if (m.screen == Screen::TextInput) {
+    draw_text_input(c, m, y0, y1);
+    return;
+  }
 
   if (m.screen == Screen::Boot) {
     int big = s + 2;
@@ -1149,6 +1210,59 @@ int Ui::dash_rows() const {
 
 // The dashboard: one row per session or tile, a dot in its state's colour, the
 // label on the left and the value on the right. Headings start a section.
+TextKeyHit Ui::text_key_at(const UiModel& m, int x, int y) const {
+  if (m.screen != Screen::TextInput) return {};
+  const int px = x - ox_, py = y - oy_;
+  for (const TextKeyCell& cell : text_input_keys(info_.width, info_.height, layout_, m.text_input_page)) {
+    if (px >= cell.x && px < cell.x + cell.w && py >= cell.y && py < cell.y + cell.h)
+      return TextKeyHit{cell.key, cell.ch};
+  }
+  return {};
+}
+
+void Ui::draw_text_input(Canvas& c, const UiModel& m, int y0, int y1) {
+  (void)y1;
+  const int s = layout_.scale;
+  const int w = info_.width;
+  const int margin = 4 * s;
+  const int field_x = margin, field_y = y0 + margin, field_w = w - 2 * margin;
+  const int field_h = text_input_field_h(layout_);
+  c.fill_round_rect(field_x, field_y, field_w, field_h, 3 * s, kBar);
+  c.fill_rect(field_x, field_y + field_h - 1, field_w, 1, kFaint);
+
+  std::string shown = m.text_input;
+  if (m.text_input_secret) shown.assign(shown.size(), '*');
+  shown.push_back('_');  // the cursor at the end of what has been typed
+  const int ts = s + 1;
+  const int cols = std::max(1, (field_w - 4 * s) / (font::kCellWidth * ts));
+  if (static_cast<int>(shown.size()) > cols) shown = shown.substr(shown.size() - static_cast<size_t>(cols));
+  c.text(field_x + 2 * s, field_y + (field_h - Canvas::line_height(ts)) / 2, shown, ts, kText);
+
+  for (const TextKeyCell& cell : text_input_keys(w, info_.height, layout_, m.text_input_page)) {
+    const bool control = cell.key != TextKey::Char;
+    c.fill_round_rect(cell.x, cell.y, cell.w, cell.h, 2 * s, control ? kFaint : kBar);
+    std::string label;
+    int scale = s;
+    if (cell.key == TextKey::Char) {
+      label.assign(1, cell.ch);
+      scale = s + 1;
+    } else if (cell.key == TextKey::Page) {
+      label = m.text_input_page == 0 ? "abc" : m.text_input_page == 1 ? "ABC" : "#+=";
+    } else if (cell.key == TextKey::Space) {
+      label = "SPC";
+    } else if (cell.key == TextKey::Backspace) {
+      label = "DEL";
+    } else if (cell.key == TextKey::Clear) {
+      label = "CLR";
+    } else if (cell.key == TextKey::Done) {
+      label = "OK";
+    }
+    const int tw = Canvas::text_width(label, scale);
+    c.text(cell.x + (cell.w - tw) / 2, cell.y + (cell.h - Canvas::line_height(scale)) / 2, label, scale,
+           cell.key == TextKey::Done ? kAccent : kText);
+  }
+}
+
 void Ui::draw_dashboard(Canvas& c, const UiModel& m, int y0, int y1) {
   const int s = layout_.scale;
   const int w = info_.width;

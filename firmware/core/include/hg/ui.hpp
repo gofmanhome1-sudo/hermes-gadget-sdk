@@ -39,6 +39,7 @@ enum class Screen : uint8_t {
   Settings,
   Camera,     // the device's own camera: a live view, a countdown, and the photo (App::open_camera)
   Setup,
+  TextInput,  // the on-screen keyboard for a Wi-Fi network name or password
   Dashboard,  // Hermes's sessions and the user's status tiles (docs/protocol.md#dashboard)
   Widget,     // one of the host's widgets, the whole panel (docs/protocol.md#widgets)
   Profiles,   // the Hermes profiles to choose from: a grid of `dash` (name, id), the page from item `scroll`
@@ -101,6 +102,13 @@ constexpr size_t kColorProfileCount = static_cast<size_t>(ColorProfile::Count);
 const char* color_profile_code(ColorProfile profile);
 std::optional<ColorProfile> parse_color_profile(std::string_view code);
 ColorProfile next_color_profile(ColorProfile profile);
+
+// One key of the on-screen keyboard, and what it does.
+enum class TextKey : uint8_t { None, Char, Space, Backspace, Clear, Done, Page };
+struct TextKeyHit {
+  TextKey key = TextKey::None;
+  char ch = 0;
+};
 
 struct UiModel {
   Screen screen = Screen::Boot;
@@ -185,6 +193,11 @@ struct UiModel {
   int16_t progress_permille = -1;
   bool animate = true;     // the `animation` setting: the ring's comet and the Updating screen move
   bool flash = false;  // Screen::Alarm: the green half of a beep cycle
+  // Screen::TextInput: the text being typed, the keyboard page (0 lower case, 1 upper case,
+  // 2 symbols) and whether the field is a secret shown as asterisks.
+  std::string text_input;
+  uint8_t text_input_page = 0;
+  bool text_input_secret = false;
   // Screen::Clock: the time and the date as the app formats them, and the minute
   // that picks the burn-in shift. The face's text changes once a minute; on a round
   // panel the edge ring's dot moves every second.
@@ -290,6 +303,8 @@ class Ui {
   // there (-1: none).
   bool name_hit(const UiModel& m, int x, int y) const;
   int profile_row_hit(const UiModel& m, int x, int y) const;
+  // The key under a point on the on-screen keyboard, in panel coordinates.
+  TextKeyHit text_key_at(const UiModel& m, int x, int y) const;
   // Settings list geometry, in panel coordinates for the hit test: the list's
   // visible height, a row's top and height (the selected row grows by its
   // description) measured from the list's top, the scroll that keeps the
@@ -345,6 +360,7 @@ class Ui {
   int choice_list_top(const UiModel& m) const;  // area row of the first answer
   void draw_profiles(Canvas& c, const UiModel& m);
   void draw_settings(Canvas& c, const UiModel& m, int y0, int y1);
+  void draw_text_input(Canvas& c, const UiModel& m, int y0, int y1);
   std::vector<std::string> settings_desc(const UiModel& m) const;  // the selected row's description lines
   struct Rect {
     int x = 0, y = 0, w = 0, h = 0;

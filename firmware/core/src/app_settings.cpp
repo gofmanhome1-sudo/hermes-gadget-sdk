@@ -22,7 +22,7 @@ i18n::Msg color_profile_msg(ColorProfile profile) {
 }  // namespace
 
 bool App::settings_hold_live() const {
-  return !prompt_showing() && !ota_busy() && !wifi_setup_open() && !phone_pairing_ && !alarm_;
+  return !prompt_showing() && !ota_busy() && !wifi_setup_open() && !phone_pairing_ && !alarm_ && !text_input_open();
 }
 
 bool App::settings_title_hit(int x, int y) const {
@@ -67,6 +67,10 @@ bool App::menu_offered(Menu item) const {
     case Menu::FaceDownSleep: return can_sleep_face_down();
     case Menu::Clock: return hal_.display != nullptr;
     case Menu::PowerOff: return hal_.power && hal_.power->can_power_off();
+    case Menu::WifiNetwork:
+    case Menu::WifiPassword:
+    case Menu::WifiConnect:
+      return profile_.touch_screen && hal_.display != nullptr && ui_ && ui_->area().height >= 320;
     case Menu::WifiSetup: return static_cast<bool>(on_wifi_setup);
     case Menu::Phone: return static_cast<bool>(on_phone_pair);
     case Menu::Camera:
@@ -106,6 +110,7 @@ void App::stop_hardware_check() {
 void App::close_settings() {
   stop_hardware_check();
   menu_ = Menu::Closed;
+  text_input_target_ = TextInputTarget::None;
   // The next visit starts at the top.
   settings_scroll_ = settings_target_ = 0;
   settings_follow_ = true;
@@ -114,6 +119,82 @@ void App::close_settings() {
   check_result_.clear();
   if (ui_) ui_->invalidate();
   update_model();
+}
+
+bool App::text_input_open() const { return text_input_target_ != TextInputTarget::None; }
+
+void App::open_wifi_field(TextInputTarget target) {
+  if (!ui_ || target == TextInputTarget::None) return;
+  text_input_target_ = target;
+  text_input_text_ = target == TextInputTarget::WifiNetwork ? wifi_ssid_edit_ : wifi_pass_edit_;
+  text_input_page_ = 0;
+  update_model();
+}
+
+void App::finish_text_input(bool save) {
+  if (!text_input_open()) return;
+  if (save) {
+    if (text_input_target_ == TextInputTarget::WifiNetwork) wifi_ssid_edit_ = text_input_text_;
+    else if (text_input_target_ == TextInputTarget::WifiPassword) wifi_pass_edit_ = text_input_text_;
+  }
+  text_input_target_ = TextInputTarget::None;
+  text_input_text_.clear();
+  text_input_page_ = 0;
+  update_model();
+}
+
+void App::text_input_cancel() { finish_text_input(false); }
+
+void App::text_input_tap(int x, int y) {
+  if (!text_input_open() || !ui_) return;
+  const TextKeyHit key = ui_->text_key_at(model_, x, y);
+  if (key.key == TextKey::None) return;
+  const size_t limit = text_input_target_ == TextInputTarget::WifiNetwork ? 32 : 64;
+  switch (key.key) {
+    case TextKey::Char:
+      if (text_input_text_.size() < limit) text_input_text_.push_back(key.ch);
+      break;
+    case TextKey::Space:
+      if (text_input_text_.size() < limit) text_input_text_.push_back(' ');
+      break;
+    case TextKey::Backspace:
+      if (!text_input_text_.empty()) text_input_text_.pop_back();
+      break;
+    case TextKey::Clear:
+      text_input_text_.clear();
+      break;
+    case TextKey::Page:
+      text_input_page_ = static_cast<uint8_t>((text_input_page_ + 1) % 3);
+      break;
+    case TextKey::Done:
+      finish_text_input(true);
+      return;
+    case TextKey::None:
+      return;
+  }
+  update_model();
+}
+
+bool App::connect_wifi_from_fields() {
+  const auto failed = [this](const std::string& result) {
+    set_hint_flash(tr(i18n::Msg::ConnectError, {result.substr(7)}));
+    return false;
+  };
+  // add saves the credentials; join moves this network first so the next attempt uses it.
+  const std::string added = wifi_command("add " + quote_arg(wifi_ssid_edit_) + " " + quote_arg(wifi_pass_edit_));
+  if (added.rfind("@error ", 0) == 0) return failed(added);
+  const std::string joined = wifi_command("join " + quote_arg(wifi_ssid_edit_));
+  if (joined.rfind("@error ", 0) == 0) return failed(joined);
+  if (hal_.storage) {
+    const WifiNetworks networks = WifiNetworks::load(*hal_.storage);
+    if (!networks.empty()) {
+      wifi_ssid_edit_ = networks.all()[0].ssid;
+      wifi_pass_edit_ = networks.all()[0].password;
+    }
+  }
+  set_hint_flash(tr(i18n::Msg::ChangesSaved));
+  close_settings();
+  return true;
 }
 
 void App::settings_input(Button button, bool pressed) {
@@ -288,6 +369,9 @@ void App::settings_input(Button button, bool pressed) {
       break;
     }
     case Menu::Back: close_settings(); break;
+    case Menu::WifiNetwork: open_wifi_field(TextInputTarget::WifiNetwork); break;
+    case Menu::WifiPassword: open_wifi_field(TextInputTarget::WifiPassword); break;
+    case Menu::WifiConnect: connect_wifi_from_fields(); break;
     case Menu::WifiSetup: start_wifi_setup(); break;
     case Menu::Phone: start_phone_pairing(); break;
     case Menu::Power:
@@ -342,6 +426,7 @@ void App::settings_model() {
   m.hint = profile_.touch_screen ? std::string(tr(Msg::SettingsHintTouch))
                                 : tr(profile_.cancel_back ? Msg::SettingsHintBack : Msg::SettingsHintButtons,
                                      {talk, control(profile_.cancel_label)});
+  if (!hint_flash_.empty()) m.hint = hint_flash_;
   // Every item the board offers is a row; the selected one also fills detail and body.
   m.settings.clear();
   m.settings_sel = 0;
@@ -416,6 +501,9 @@ SettingRow App::settings_row(Menu item, const std::string& label, const std::str
     case Menu::FaceDownSleep: row.icon = Icon::FaceDown; row.kind = Kind::Toggle; row.level = face_down_sleep_; break;
     case Menu::Clock: row.icon = Icon::Clock; break;
     case Menu::PowerOff: row.icon = Icon::Power; row.kind = Kind::Action; break;
+    case Menu::WifiNetwork: row.icon = Icon::Wifi; break;
+    case Menu::WifiPassword: row.icon = Icon::Keys; break;
+    case Menu::WifiConnect: row.icon = Icon::Check; row.kind = Kind::Action; break;
     case Menu::WifiSetup: row.icon = Icon::Wifi; row.kind = Kind::Action; break;
     case Menu::Phone: row.icon = Icon::Phone; row.kind = Kind::Action; break;
     case Menu::Language: row.icon = Icon::Globe; break;
@@ -698,6 +786,18 @@ void App::settings_item(Menu item, UiModel& m) const {
       m.detail = tr(Msg::PowerOff);
       m.body = tr(Msg::PowerOffIntro);
       break;
+    case Menu::WifiNetwork:
+      m.detail = tr(Msg::WifiNetwork);
+      m.body = wifi_ssid_edit_.empty() ? "-" : wifi_ssid_edit_;
+      break;
+    case Menu::WifiPassword:
+      m.detail = tr(Msg::WifiPassword);
+      m.body = wifi_pass_edit_.empty() ? "-" : "******";
+      break;
+    case Menu::WifiConnect:
+      m.detail = tr(Msg::WifiConnect);
+      m.body.clear();
+      break;
     case Menu::WifiSetup:
       m.detail = tr(Msg::WifiSetup);
       m.body = tr(Msg::WifiSetupIntro);
@@ -797,6 +897,13 @@ std::string App::wifi_command(std::string_view line) {
     return kUsage;
   }
   if (!networks.save(*hal_.storage)) return "@error could not save the network list";
+  if (!networks.empty()) {
+    wifi_ssid_edit_ = networks.all()[0].ssid;
+    wifi_pass_edit_ = networks.all()[0].password;
+  } else {
+    wifi_ssid_edit_.clear();
+    wifi_pass_edit_.clear();
+  }
   if (on_setting_changed) on_setting_changed("wifi_nets");
   return "@ok wifi " + sub;
 }

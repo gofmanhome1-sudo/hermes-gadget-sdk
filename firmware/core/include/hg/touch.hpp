@@ -57,8 +57,8 @@ class TouchGestures {
 
  private:
   enum class State : uint8_t {
-    Idle, Pending, Settings, Picker, PickerDrag, Side, Up, List, ListDrag, Camera, Choice, ChoiceDrag, ChoiceScroll, Talk,
-    Swipe, Ignored
+    Idle, Pending, Settings, TextInput, TextInputSwipe, Picker, PickerDrag, Side, Up, List, ListDrag, Camera, Choice,
+    ChoiceDrag, ChoiceScroll, Talk, Swipe, Ignored
   };
   void press(Button b);
   void release(Button b);

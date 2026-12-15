@@ -44,6 +44,7 @@ void TouchGestures::update(bool touching, int x, int y, uint32_t now_ms) {
         release(Button::Talk);
         break;
       case State::Picker: app_.profile_tap(x0_, y0_); break;
+      case State::TextInput: app_.text_input_tap(x0_, y0_); break;
       case State::List: app_.settings_tap(x0_, y0_); break;
       case State::ListDrag: app_.settings_lift(); break;
       case State::Camera: app_.camera_tap(); break;
@@ -75,7 +76,8 @@ void TouchGestures::update(bool touching, int x, int y, uint32_t now_ms) {
     if (app_.wake_display()) { state_ = State::Ignored; return; }
     app_.mark_reply_read();  // what was on screen, before a notice over the reply closes
     app_.close_notices_for_input();  // a low battery alert goes, and the touch acts on what is under it
-    state_ = app_.profile_picker_open() ? State::Picker
+    state_ = app_.text_input_open() ? State::TextInput
+              : app_.profile_picker_open() ? State::Picker
               : app_.choice_touch_live() ? State::Choice
               : !from_clock_ && app_.settings_title_hit(x, y) ? State::Settings
               : app_.settings_list_live() ? State::List
@@ -160,6 +162,24 @@ void TouchGestures::update(bool touching, int x, int y, uint32_t now_ms) {
         state_ = State::Ignored;
       } else {
         tick(now_ms);
+      }
+      break;
+    case State::TextInput:
+      if (dy >= cfg_.swipe_px && std::abs(dx) < dy) {
+        state_ = State::Ignored;
+        app_.text_input_cancel();
+      } else if (dy > cfg_.slop_px && std::abs(dx) < dy) {
+        state_ = State::TextInputSwipe;
+      } else if (std::abs(dx) > cfg_.slop_px || dy < -cfg_.slop_px) {
+        state_ = State::Ignored;
+      }
+      break;
+    case State::TextInputSwipe:
+      if (dy >= cfg_.swipe_px && std::abs(dx) < dy) {
+        state_ = State::Ignored;
+        app_.text_input_cancel();
+      } else if (std::abs(dx) > cfg_.slop_px || dy < -cfg_.slop_px) {
+        state_ = State::Ignored;
       }
       break;
     case State::Up:

@@ -45,7 +45,7 @@ Open the [browser installer](https://adolanium.github.io/hermes-gadget-sdk/insta
 
 ## Manage an existing gadget
 
-To change Wi-Fi or the Hermes address, use [phone setup](#set-up-wi-fi-with-your-phone) or connect USB and use the installer's **skip to Wi-Fi** option. Its firmware reinstall option can keep the existing settings.
+To change Wi-Fi, use **Wi-Fi network**, **Wi-Fi password** and **Connect Wi-Fi** in the gadget's [device settings](using-gadget.md#device-settings-and-hardware-checks) on a touchscreen with room (the LCDWIKI ES3C40P does), or use [phone setup](#set-up-wi-fi-with-your-phone). Phone setup also changes the Hermes address; the menu's fields do not. You can also connect USB and use the installer's **skip to Wi-Fi** option. Its firmware reinstall option can keep the existing settings.
 
 To update firmware over the air, run this on the Hermes computer, replacing the name with your device's name or ID:
 

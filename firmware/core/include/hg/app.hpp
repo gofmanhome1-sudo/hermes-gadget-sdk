@@ -231,6 +231,10 @@ class App {
   void settings_drag(int x, int y);
   void settings_tap(int x, int y);
   void settings_lift();
+  // On-screen text entry for the Wi-Fi network and password fields.
+  bool text_input_open() const;
+  void text_input_tap(int x, int y);
+  void text_input_cancel();
   // The camera (the CoreS3's GC0308, boards whose port sets hal.camera): the settings
   // menu's Camera item opens it. With the live view up, a tap starts a three-second
   // countdown and captures; the photo stays on screen until the next tap (retake) or
@@ -715,8 +719,17 @@ class App {
   std::optional<i18n::Lang> hermes_lang_;  // from the last `welcome` that named one this firmware has
   enum class Menu : uint8_t { Closed, Volume, Brightness, TalkMode, TouchTalk, Profile, ProfileGrid, Microphone, Speaker, Display,
                                Inputs, Camera, Info, Power, BatteryAlert, BatteryAlertSound, ChargingNotice, ChargingSound, ChargedNotice,
-                               ChargedSound, WifiDeepSleep, IdleTimer, TouchWake, FaceDownSleep, Clock, PowerOff, WifiSetup, Phone, Language,
+                               ChargedSound, WifiDeepSleep, IdleTimer, TouchWake, FaceDownSleep, Clock, PowerOff, WifiNetwork,
+                               WifiPassword, WifiConnect, WifiSetup, Phone, Language,
                                DoubleHome, WakeTalk, Animation, SdLog, ReplyMode, ColorProfile, Back };
+  enum class TextInputTarget : uint8_t { None, WifiNetwork, WifiPassword };
+  TextInputTarget text_input_target_ = TextInputTarget::None;
+  uint8_t text_input_page_ = 0;
+  std::string text_input_text_;
+  std::string wifi_ssid_edit_, wifi_pass_edit_;
+  void open_wifi_field(TextInputTarget target);
+  void finish_text_input(bool save);
+  bool connect_wifi_from_fields();
   enum class HardwareCheck : uint8_t { None, Microphone, Speaker, Display, Inputs };
   Menu menu_ = Menu::Closed;
   // The settings list's scroll in pixels, and where it eases to. It follows the
