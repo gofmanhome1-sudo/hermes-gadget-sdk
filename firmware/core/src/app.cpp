@@ -84,7 +84,7 @@ constexpr uint32_t kOtaRestartMs = 1000;    // time for ota.done to leave before
 constexpr uint32_t kBackoffMs[] = {1000, 2000, 4000, 8000, 15000, 30000};
 constexpr size_t kBackoffSteps = sizeof(kBackoffMs) / sizeof(kBackoffMs[0]);
 
-const char* const kSettingKeys[] = {"name", "server", "token", "talk_mode", "volume", "brightness", "screen_timeout", "battery_display", "battery_estimate", "language", "wifi_ssid", "wifi_pass",
+const char* const kSettingKeys[] = {"name", "server", "token", "talk_mode", "reply_mode", "color_profile", "volume", "brightness", "screen_timeout", "battery_display", "battery_estimate", "language", "wifi_ssid", "wifi_pass",
                                     "face_down_sleep", "clock", "time_format", "touch_wake", "battery_alert", "battery_alert_sound", "charging_notice", "charging_sound", "charged_notice", "charged_sound", "double_home", "wake_talk", "touch_talk", "profile_grid", "wifi_deep_sleep", "animation", "sd_log"};
 
 // NVS limits storage keys to 15 characters; keep the public setting name unchanged.
@@ -261,6 +261,8 @@ void App::load_settings() {
   lang_ = lang_auto_ ? hermes_lang_.value_or(i18n::Lang::En) : i18n::parse(language).value_or(i18n::Lang::En);
   face_down_sleep_ = setting("face_down_sleep", "off") == "on";
   touch_wake_ = !profile_.wake_key || setting("touch_wake", "on") != "off";
+  reply_mode_ = parse_reply_mode(setting("reply_mode", "both"));
+  color_profile_ = parse_color_profile(setting("color_profile", "amber")).value_or(ColorProfile::Amber);
   double_home_ = setting("double_home", "on") != "off";
   wake_talk_ = setting("wake_talk", "off") == "on";
   touch_talk_ = !profile_.talk_key || setting("touch_talk", "on") != "off";
@@ -730,9 +732,19 @@ void App::send_hello() {
   if (thumb_px_) hello.set("thumbs", std::move(held));
   if (!access_token_.empty()) hello.set("token", access_token_);
   if (display_sleeping_) hello.set("display_sleeping", true);
+  hello.set("reply_mode", reply_mode_code(reply_mode_));
   send(hello);
   sensors_dirty_ = false;
   display_sleep_sent_ = display_sleeping_;
+}
+
+// Tells Hermes how this device wants its replies (docs/protocol.md#conversation): the hello
+// carries the mode on connect, and this updates it while the connection stays up.
+void App::send_reply_mode() {
+  if (phase_ != Phase::Online) return;
+  json::Value msg = proto::message("reply.mode");
+  msg.set("mode", reply_mode_code(reply_mode_));
+  send(msg);
 }
 
 void App::on_transport_text(std::string_view text) {
@@ -1148,6 +1160,7 @@ bool App::widget_step(int dir) {
 }
 
 bool App::show_reply_text() {
+  if (reply_mode_ == ReplyMode::VoiceOnly) return false;  // the reply stays spoken only
   if (model_.screen != Screen::Responding || !model_.hero || reply_.empty()) return false;
   reply_shown_ = true;
   update_model();
@@ -1350,6 +1363,7 @@ void App::h_audio_start(const json::Value& m) {
   close_setup_screens();
   wake_display();
   if (settings_open()) close_settings();
+  if (reply_mode_ == ReplyMode::TextOnly) return;  // text-only mode: the reply is read on screen, not spoken
   if (!hal_.speaker || recording_unsent()) return;
   uint32_t rate = static_cast<uint32_t>(m["rate"].as_int(profile_.speaker_rate));
   const std::string_view format = m["format"].str_or("pcm16");
@@ -2901,6 +2915,7 @@ void App::update_model() {
   if (mode_ != Mode::Responding) reply_shown_ = false;
   m.title = name_;
   m.lang = lang_;
+  m.color_profile = color_profile_;
   m.code.clear();
   m.clock_time.clear();
   m.clock_date.clear();
@@ -3247,18 +3262,19 @@ void App::update_model() {
     m.hint = tr(Msg::ButtonToStop, {cancel});
   } else if (mode_ == Mode::Responding) {
     m.screen = Screen::Responding;
+    const bool show_reply = reply_mode_ != ReplyMode::VoiceOnly;
     // In interpreter mode the label stays while the translation is spoken: it names who speaks
     // next, and that person may answer before the speech has ended.
     m.headline = interpret_ ? interpret_label_.c_str() : m.speaking ? tr(Msg::Speaking) : "Hermes";
     m.detail = status_;
-    m.body = reply_;
+    m.body = show_reply ? reply_ : "";
     m.hint = profile_.touch_screen && touch_talk_ ? std::string(tr(Msg::HoldToReply)) : tr(Msg::ButtonToReply, {talk});
     // Spoken audio can start before the text arrives: let the mascot talk meanwhile.
-    m.hero = reply_.empty();
+    m.hero = !show_reply || reply_.empty();
     // While it is spoken, the face talks over the reply's latest two lines, where they fit.
     if (interpret_) {
       interpret_text(m);  // the translation is for the other person to read: never the caption
-    } else if (m.speaking && !reply_shown_ && ui_ && ui_->talk_caption_fits()) {
+    } else if (show_reply && m.speaking && !reply_shown_ && ui_ && ui_->talk_caption_fits()) {
       m.hero = true;
       m.caption_lines = 2;
       const std::string& text = reply_.empty() ? status_ : reply_;
@@ -3273,17 +3289,18 @@ void App::update_model() {
   } else {
     m.screen = Screen::Ready;
     m.headline = tr(Msg::Ready);
-    m.body = reply_;
+    const bool show_reply = reply_mode_ != ReplyMode::VoiceOnly;
+    m.body = show_reply ? reply_ : "";
     const bool tap = talk_mode_ == TalkMode::Tap;
     m.hint = profile_.touch_screen && touch_talk_ ? std::string(tr(tap ? Msg::TapScreenToTalk : Msg::HoldScreenToTalk))
                                    : tr(tap ? Msg::TapButtonToTalk : Msg::HoldButtonToTalk, {talk});
-    bool showing_reply = !reply_.empty() && static_cast<int32_t>(reply_until_ - now()) > 0;
+    bool showing_reply = show_reply && !reply_.empty() && static_cast<int32_t>(reply_until_ - now()) > 0;
     m.hero = !showing_reply;
     if (m.hero) {
       const bool switching = agent_profiles_.size() > 1;
       m.headline = switching && agent_profile_ != "default" ? tr(Msg::ProfileGreeting, {agent_profile_name()})
                                                             : std::string(tr(Msg::HiImHermes));
-      m.detail = tr(reply_.empty() || !profile_.has_scroll_buttons ? Msg::AskMeAnything : Msg::UpShowsLastReply);
+      m.detail = tr(reply_.empty() || !show_reply || !profile_.has_scroll_buttons ? Msg::AskMeAnything : Msg::UpShowsLastReply);
       const bool sessions = dashboard_ready_ && can_open_dashboard() && reply_.empty();
       if (sessions)
         m.detail = profile_.touch_screen ? std::string(tr(Msg::SwipeDownForSessions)) : tr(Msg::ButtonShowsSessions, {cancel});
@@ -3376,6 +3393,7 @@ json::Value App::status_value() const {
   if (can_sleep_face_down()) s.set("face_down", face_down_);
   // The language the screen is in, and whether it follows Hermes's (`language` auto).
   s.set("language", i18n::info(lang_).code).set("language_auto", lang_auto_);
+  s.set("reply_mode", reply_mode_code(reply_mode_)).set("color_profile", color_profile_code(color_profile_));
   if (hal_.power) s.set("power", power_value());
   if (!pairing_code_.empty()) s.set("pairing_code", pairing_code_);
   if (!unpaired_reason_.empty()) s.set("unpaired_reason", unpaired_reason_);
@@ -3536,6 +3554,10 @@ std::string App::console(std::string_view raw) {
       return "@error face_down_sleep must be on or off";
     if (key == "touch_wake" && !value.empty() && value != "on" && value != "off")
       return "@error touch_wake must be on or off";
+    if (key == "reply_mode" && !value.empty() && value != "text" && value != "voice" && value != "both")
+      return "@error reply_mode must be text, voice or both";
+    if (key == "color_profile" && !value.empty() && !parse_color_profile(value))
+      return "@error color_profile must be one of: amber blue green violet mono";
     if (key == "battery_alert" && !value.empty() && value != "off" && !parse_battery_alert(value, nullptr))
       return "@error battery_alert must be off or up to 3 percentages from 1 to 50, like 10,5";
     if (key == "battery_alert_sound" && !value.empty() && value != "on" && value != "off")
@@ -3578,6 +3600,10 @@ std::string App::console(std::string_view raw) {
     if (value.empty()) hal_.storage->erase(setting_storage_key(key));
     else if (!hal_.storage->set(setting_storage_key(key), value)) return "@error could not save " + key;
     load_settings();
+    if (key == "reply_mode") {
+      if (reply_mode_ == ReplyMode::TextOnly) stop_playback();  // no speech once the reply is text only
+      send_reply_mode();
+    }
     if (key == "wifi_ssid" || key == "wifi_pass") {
       // These keys hold the first saved network: bring the list in line.
       WifiNetworks networks = WifiNetworks::load(*hal_.storage);

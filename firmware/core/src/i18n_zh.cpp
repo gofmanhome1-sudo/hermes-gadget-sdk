@@ -317,6 +317,18 @@ const Entry kChinese[] = {
     {Msg::LabelHoldScreen, "按住屏幕"},
     {Msg::LabelScreen, "屏幕"},
     {Msg::LabelKnob, "旋钮"},
+    /* Reply mode and color profile */
+    {Msg::ReplyMode, "回答模式"},
+    {Msg::ReplyModeText, "仅文字\n回答只显示在屏幕上，不朗读。"},
+    {Msg::ReplyModeVoice, "仅语音\n回答会被朗读；问题和错误仍显示在屏幕上。"},
+    {Msg::ReplyModeBoth, "文字和语音\n回答会显示并朗读。"},
+    {Msg::ColorProfile, "配色方案"},
+    {Msg::ColorProfileBody, "{0}\n选择可切换到下一方案。"},
+    {Msg::ColorProfileAmber, "琥珀"},
+    {Msg::ColorProfileBlue, "蓝色"},
+    {Msg::ColorProfileGreen, "绿色"},
+    {Msg::ColorProfileViolet, "紫色"},
+    {Msg::ColorProfileMono, "黑白"},
 };
 const size_t kChineseCount = sizeof(kChinese) / sizeof(kChinese[0]);
 #else

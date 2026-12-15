@@ -10,7 +10,7 @@ The screenshots come from the desktop simulator, which runs the same device core
 
 - **Hold to talk.** Hold TALK or the screen, speak, and release to send. [Talk, type, and interrupt](using-gadget.md)
 - **Tap to talk.** A tap starts a recording and a pause in your speech ends it. Choose it with **Talk mode** in settings. [Device settings](using-gadget.md#device-settings-and-hardware-checks)
-- **Spoken replies.** Hermes reads its reply aloud on boards with a speaker, and the text shows on screen. [Enable speech](connect-hermes.md#4-enable-speech)
+- **Spoken replies.** Hermes reads its reply aloud on boards with a speaker, and the text shows on screen. **Reply mode** in settings selects text only, voice only, or both (the default). In text only the server does not synthesize speech; in voice only questions, errors, cards and notices stay on screen. [Enable speech](connect-hermes.md#4-enable-speech)
 - **A face that talks.** While Hermes speaks, the face moves its mouth with the reply's latest two lines under it, and the whole text follows. [The mascot](architecture.md#the-mascot)
 - **A face with moods.** The agent can make the face look happy, confused, alert or sleepy, for a few seconds or until you next talk to it. [The mascot](architecture.md#the-mascot)
 - **Interrupt and cancel.** Hold TALK to talk over a reply, tap CANCEL to discard a recording or stop a turn, and hold CANCEL for a fresh conversation. [Talk, type, and interrupt](using-gadget.md)
@@ -43,7 +43,8 @@ The screenshots come from the desktop simulator, which runs the same device core
 - **Settings menu.** A scrolling list with an icon, a name and a value on each row, including **Hermes profile** and **Profiles per page** when Hermes offers several profiles. On a touchscreen, drag to scroll, tap to change, and use the slider for volume and brightness. [Device settings](using-gadget.md#device-settings-and-hardware-checks)
 - **Hardware checks.** Microphone level, speaker tone, display colours, last button pressed, and device information, from the settings menu. [Device settings](using-gadget.md#device-settings-and-hardware-checks)
 - **Screen timeout.** The screen dims, then goes dark after 30 seconds to 5 minutes of rest. Replies and questions wake it. [Device settings](using-gadget.md#device-settings-and-hardware-checks)
-- **Device language.** The device's own text is in English, Spanish or German, with the CJK font also Chinese or Japanese, or follows Hermes's language. [Language](using-gadget.md#language)
+- **Device language.** The device's own text is in English, Spanish, German or Russian, with the CJK font also Chinese or Japanese, or follows Hermes's language. [Language](using-gadget.md#language)
+- **Color profiles.** The dark technical interface has five color profiles: Amber (default), Blue, Green, Violet and Mono. Choose one with **Color profile** in settings; it is saved across restarts.
 - **Chinese text.** A build option adds a font of about 7,000 Chinese characters and the 1,775 more that Japanese needs. [Chinese text](cjk.md)
 
 ## Battery and power

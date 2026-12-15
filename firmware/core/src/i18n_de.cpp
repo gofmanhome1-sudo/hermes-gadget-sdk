@@ -313,6 +313,18 @@ const Entry kGerman[] = {
     {Msg::LabelHoldScreen, "Bildschirm halten"},
     {Msg::LabelScreen, "Bildschirm"},
     {Msg::LabelKnob, "Drehknopf"},
+    /* Reply mode and color profile */
+    {Msg::ReplyMode, "Antwortmodus"},
+    {Msg::ReplyModeText, "Nur Text\nDie Antwort wird angezeigt, nicht gesprochen."},
+    {Msg::ReplyModeVoice, "Nur Sprache\nDie Antwort wird gesprochen; Fragen und Fehler bleiben auf dem Bildschirm."},
+    {Msg::ReplyModeBoth, "Text und Sprache\nDie Antwort wird angezeigt und gesprochen."},
+    {Msg::ColorProfile, "Farbschema"},
+    {Msg::ColorProfileBody, "{0}\nWählen für das nächste Profil."},
+    {Msg::ColorProfileAmber, "Bernstein"},
+    {Msg::ColorProfileBlue, "Blau"},
+    {Msg::ColorProfileGreen, "Grün"},
+    {Msg::ColorProfileViolet, "Violett"},
+    {Msg::ColorProfileMono, "Mono"},
 };
 const size_t kGermanCount = sizeof(kGerman) / sizeof(kGerman[0]);
 

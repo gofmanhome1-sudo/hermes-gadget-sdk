@@ -317,6 +317,18 @@ const Entry kJapanese[] = {
     {Msg::LabelHoldScreen, "画面長押し"},
     {Msg::LabelScreen, "画面"},
     {Msg::LabelKnob, "ダイヤル"},
+    /* Reply mode and color profile */
+    {Msg::ReplyMode, "回答モード"},
+    {Msg::ReplyModeText, "テキストのみ\n回答は画面に表示され、読み上げません。"},
+    {Msg::ReplyModeVoice, "音声のみ\n回答は読み上げます。質問とエラーは画面に残ります。"},
+    {Msg::ReplyModeBoth, "テキストと音声\n回答は表示され、読み上げます。"},
+    {Msg::ColorProfile, "配色"},
+    {Msg::ColorProfileBody, "{0}\n選択で次の配色へ。"},
+    {Msg::ColorProfileAmber, "アンバー"},
+    {Msg::ColorProfileBlue, "ブルー"},
+    {Msg::ColorProfileGreen, "グリーン"},
+    {Msg::ColorProfileViolet, "バイオレット"},
+    {Msg::ColorProfileMono, "モノクロ"},
 };
 const size_t kJapaneseCount = sizeof(kJapanese) / sizeof(kJapanese[0]);
 #else

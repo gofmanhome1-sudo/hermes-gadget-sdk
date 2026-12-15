@@ -10,23 +10,100 @@
 #include "hg/font_cjk.hpp"
 
 namespace hg {
+
+const char* color_profile_code(ColorProfile profile) {
+  switch (profile) {
+    case ColorProfile::Amber: return "amber";
+    case ColorProfile::Blue: return "blue";
+    case ColorProfile::Green: return "green";
+    case ColorProfile::Violet: return "violet";
+    case ColorProfile::Mono: return "mono";
+    default: return "amber";
+  }
+}
+
+std::optional<ColorProfile> parse_color_profile(std::string_view code) {
+  for (size_t i = 0; i < kColorProfileCount; ++i) {
+    const auto profile = static_cast<ColorProfile>(i);
+    if (code == color_profile_code(profile)) return profile;
+  }
+  return std::nullopt;
+}
+
+ColorProfile next_color_profile(ColorProfile profile) {
+  return static_cast<ColorProfile>((static_cast<size_t>(profile) + 1) % kColorProfileCount);
+}
+
 namespace {
 
-// The background on backlit panels; emissive panels use true black (Ui::bg_).
-constexpr uint16_t kBg = rgb565(10, 14, 20);
-constexpr uint16_t kBar = rgb565(24, 31, 42);
-constexpr uint16_t kText = rgb565(232, 238, 242);
-constexpr uint16_t kDim = rgb565(132, 146, 160);
-constexpr uint16_t kFaint = rgb565(52, 62, 76);
-constexpr uint16_t kAccent = rgb565(242, 179, 61);
+// The active color profile (apply_color_profile, at the start of every frame). The background
+// on backlit panels; emissive panels use true black (Ui::bg_). The semantic status colors
+// below stay the same in every profile, so a warning or a full battery always reads the same.
+uint16_t kBg = rgb565(10, 14, 20);
+uint16_t kBar = rgb565(24, 31, 42);
+uint16_t kText = rgb565(232, 238, 242);
+uint16_t kDim = rgb565(132, 146, 160);
+uint16_t kFaint = rgb565(52, 62, 76);
+uint16_t kAccent = rgb565(242, 179, 61);
+uint16_t kAccentDim = rgb565(110, 82, 30);
 constexpr uint16_t kGreen = rgb565(61, 214, 140);
 constexpr uint16_t kBlue = rgb565(90, 169, 242);
 constexpr uint16_t kRed = rgb565(242, 95, 92);
 constexpr uint16_t kYellow = rgb565(242, 201, 76);
 constexpr uint16_t kGreenDim = rgb565(28, 92, 62);
 constexpr uint16_t kBlueDim = rgb565(52, 96, 140);
-constexpr uint16_t kAccentDim = rgb565(110, 82, 30);
 constexpr uint16_t kRedDim = rgb565(122, 44, 44);
+
+void apply_color_profile(ColorProfile profile) {
+  switch (profile) {
+    case ColorProfile::Blue:
+      kBg = rgb565(8, 12, 22);
+      kBar = rgb565(20, 30, 48);
+      kText = rgb565(232, 238, 246);
+      kDim = rgb565(132, 146, 164);
+      kFaint = rgb565(50, 62, 82);
+      kAccent = rgb565(90, 169, 242);
+      kAccentDim = rgb565(32, 70, 110);
+      break;
+    case ColorProfile::Green:
+      kBg = rgb565(8, 16, 12);
+      kBar = rgb565(20, 34, 28);
+      kText = rgb565(232, 242, 236);
+      kDim = rgb565(132, 154, 142);
+      kFaint = rgb565(50, 70, 60);
+      kAccent = rgb565(61, 214, 140);
+      kAccentDim = rgb565(28, 92, 62);
+      break;
+    case ColorProfile::Violet:
+      kBg = rgb565(14, 10, 22);
+      kBar = rgb565(30, 24, 44);
+      kText = rgb565(238, 234, 246);
+      kDim = rgb565(150, 140, 168);
+      kFaint = rgb565(64, 54, 84);
+      kAccent = rgb565(176, 139, 250);
+      kAccentDim = rgb565(74, 56, 112);
+      break;
+    case ColorProfile::Mono:
+      kBg = rgb565(10, 10, 10);
+      kBar = rgb565(28, 28, 28);
+      kText = rgb565(240, 240, 240);
+      kDim = rgb565(150, 150, 150);
+      kFaint = rgb565(64, 64, 64);
+      kAccent = rgb565(240, 240, 240);
+      kAccentDim = rgb565(96, 96, 96);
+      break;
+    case ColorProfile::Amber:
+    default:
+      kBg = rgb565(10, 14, 20);
+      kBar = rgb565(24, 31, 42);
+      kText = rgb565(232, 238, 242);
+      kDim = rgb565(132, 146, 160);
+      kFaint = rgb565(52, 62, 76);
+      kAccent = rgb565(242, 179, 61);
+      kAccentDim = rgb565(110, 82, 30);
+      break;
+  }
+}
 
 class Hash {
  public:
@@ -555,6 +632,13 @@ void Ui::render(const UiModel& m) {
 }
 
 void Ui::draw_frame(const UiModel& m) {
+  // Every frame draws with the model's color profile; a change repaints the whole panel.
+  if (m.color_profile != color_profile_) {
+    color_profile_ = m.color_profile;
+    valid_ = false;
+  }
+  apply_color_profile(m.color_profile);
+  bg_ = panel_.emissive ? 0 : kBg;
   // A display that holds only a band of rows cannot resend rows it missed, so it
   // asks for the whole screen again rather than leave a stale band on the panel.
   if (display_.take_redraw_request()) valid_ = false;

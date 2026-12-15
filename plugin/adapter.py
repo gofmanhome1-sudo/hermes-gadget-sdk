@@ -2051,6 +2051,8 @@ class GadgetAdapter(BasePlatformAdapter, HubDelegate):
         if chat_id in self._auto_tts_disabled_chats:
             return False
         session = self._session(chat_id)
+        if session is not None and session.reply_mode == "text":
+            return False  # the device asked for text-only replies: no TTS on the server
         if session is not None and session.has_speaker and self._speak_replies:
             return True
         return super()._should_auto_tts_for_chat(chat_id)

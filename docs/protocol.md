@@ -79,6 +79,7 @@ Because the id is derived from the key, nobody can claim another device's id wit
 - `caps.faces: 1` means the device draws a face that the server sends for the profile answering it (see [Faces](#faces)). `caps.faces: {"v": 2, "px": 192}` means it also draws colour faces, at `px` pixels square (at most 256): the largest size its Ready screen draws the face at. Where Ready has less room, for example with a second caption line while the device offers profiles, the device scales the face down. `"frames": true` in that object means its colour faces also blink and talk. `"thumbs": 96` in that object means the device's profile grid also takes a thumbnail of each offered profile, 96 pixels square (16 to 128); see [Profile thumbnails](#profile-thumbnails). `face` is the `hash` of the face it holds from an earlier connection; it is omitted when it shows the mascot. `thumbs` (`{"ops": "9c1d0e2f3a4b5c6d"}`) names the thumbnails it holds from an earlier connection, profile id to `hash`; it is `{}` when it holds none, and omitted by a device without `caps.faces.thumbs`.
 - `token` is required only when the host sets `GADGET_ACCESS_TOKEN`. A mismatch is rejected with error code `bad_token`.
 - `display_sleeping: true` means the screen is dark as the device connects; it is omitted while the screen is lit. See [Screen sleep](#screen-sleep).
+- `reply_mode` (`"text"`, `"voice"` or `"both"`) is how the device wants its replies: shown as text, spoken, or both. The server does not synthesize speech for `"text"`. Omitted or unknown means `"both"`. A change while connected is sent as `reply.mode`.
 
 ### `challenge` (server → device)
 
@@ -215,10 +216,21 @@ The Hermes plugin makes a profile's thumbnail from its `gadget-face.bin` (the id
 | `{"type": "interpret.flip"}`, `{"type": "interpret.stop"}` | Switch who speaks next, or leave the mode; see [Interpreter mode](#interpreter-mode). In the mode, `text` and `audio.start` carry `"interpret": true` |
 | `{"type": "prompt.reply", "id": "q1", "answer": "yes"}` | The answer (`yes` or `no`) to a `prompt` |
 | `{"type": "choice.reply", "id": "c1", "index": 1}` | The answer to a `choice`: the picked option, counted from 0. `{"type": "choice.reply", "id": "c1", "cancelled": true}` when the user cancelled; see [Choices](#choices) |
+| `{"type": "reply.mode", "mode": "text"}` | The device's reply preference changed: `text`, `voice` or `both` (also in `hello`); see [Reply mode](#reply-mode) |
 
 - Utterances shorter than 0.25 s are dropped with a `notice`, and the server then sends a `turn.end` with an empty `turn` and outcome `cancelled`, so the device stops waiting.
 - A device may send a recording again after a lost connection, on the new connection and on a new `stream`, with the same `id`. Its `audio.start` then carries `"resent": 1` (how many times it was sent again) and `"age_ms"` (how long ago the recording began). Its frames arrive faster than real time. A server assembles an utterance by stream whatever the pace, so these fields are informational: the reference hub logs them, and older hubs ignore them.
 - The server caps an utterance at `max_utterance_s` (60 s by default).
+
+### Reply mode
+
+`reply_mode` in `hello`, and a later `reply.mode` message, says how the device wants its replies:
+
+- `text` — the device shows the reply and does not play audio. The server skips auto-TTS for the device's chat, so no speech is made.
+- `voice` — the reply is spoken; questions, approvals, errors and cards stay on the device's screen.
+- `both` — the reply is shown and spoken. This is the default, and what a device that does not name a mode gets.
+
+The setting belongs to the device, not to its Hermes session, and every reconnection sends it again in `hello`. A server that does not know the message ignores it; the device still keeps the reply off its speaker in `text` mode.
 
 ### Server → device
 

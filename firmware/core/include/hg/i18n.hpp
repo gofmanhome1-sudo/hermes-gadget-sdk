@@ -324,7 +324,19 @@ namespace hg::i18n {
   X(LabelSwipeDown,         "Swipe down") \
   X(LabelHoldScreen,        "Hold screen") \
   X(LabelScreen,            "Screen") \
-  X(LabelKnob,              "Knob")
+  X(LabelKnob,              "Knob") \
+  /* Reply mode and color profile */ \
+  X(ReplyMode,              "Reply mode") \
+  X(ReplyModeText,          "Text only\nThe reply is shown on screen, not spoken.") \
+  X(ReplyModeVoice,         "Voice only\nThe reply is spoken; questions and errors stay on screen.") \
+  X(ReplyModeBoth,          "Text and voice\nThe reply is shown and spoken.") \
+  X(ColorProfile,           "Color profile") \
+  X(ColorProfileBody,       "{0}\nSelect for the next profile.") \
+  X(ColorProfileAmber,      "Amber") \
+  X(ColorProfileBlue,       "Blue") \
+  X(ColorProfileGreen,      "Green") \
+  X(ColorProfileViolet,     "Violet") \
+  X(ColorProfileMono,       "Mono")
 // clang-format on
 
 enum class Msg : uint16_t {
@@ -335,7 +347,9 @@ enum class Msg : uint16_t {
 };
 constexpr size_t kMessageCount = static_cast<size_t>(Msg::Count);
 
-enum class Lang : uint8_t { En, Es, De, Zh, Ja, Count };
+// Chinese and Japanese sit last: a build without the 12x12 font compiles them out. Russian is
+// always offered: its letters are in the base font.
+enum class Lang : uint8_t { En, Es, De, Ru, Zh, Ja, Count };
 constexpr size_t kLangCount = static_cast<size_t>(Lang::Count);
 
 // One entry of a translation table.

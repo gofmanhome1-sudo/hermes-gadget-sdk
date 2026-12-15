@@ -130,6 +130,9 @@ class HubDelegate:
     async def on_state(self, session: "DeviceSession", sensors: dict) -> None:
         pass
 
+    async def on_reply_mode(self, session: "DeviceSession", mode: str) -> None:
+        """The device chose how its replies reach the user: ``"text"``, ``"voice"`` or ``"both"``."""
+
     async def on_disconnect(self, session: "DeviceSession") -> None:
         pass
 
@@ -366,6 +369,9 @@ class DeviceSession:
         # The profile the device takes as its own, which a face must name: the last `profile` or
         # `welcome.profile`, else the one it named in hello. A gadget route doesn't change it.
         self.device_profile = "default"
+        # How the device wants its replies: "text" (never synthesized), "voice" or "both".
+        mode = hello.get("reply_mode")
+        self.reply_mode = mode if mode in ("text", "voice", "both") else "both"
         self.connected_at = time.time()
         self.last_rx = time.monotonic()
         # What the device's screen is showing, for the Desktop page's live mirror (status.json):
@@ -1516,6 +1522,15 @@ class DeviceHub:
         else:
             fut.set_exception(ActionError(str(msg.get("error") or "action failed")))
 
+    async def _h_reply_mode(self, session: DeviceSession, msg: dict) -> None:
+        mode = str(msg.get("mode") or "")
+        if mode not in ("text", "voice", "both"):
+            return
+        session.reply_mode = mode
+        if mode == "text":
+            session.end_playback("voice off")
+        await self.delegate.on_reply_mode(session, mode)
+
     async def _h_diag(self, session: DeviceSession, msg: dict) -> None:
         fut = session._pending.get(str(msg.get("id") or ""))
         if fut is None or fut.done():
@@ -1571,6 +1586,7 @@ class DeviceHub:
         "prompt.reply": _h_prompt_reply,
         "choice.reply": _h_choice_reply,
         "action.result": _h_action_result,
+        "reply.mode": _h_reply_mode,
         "diag": _h_diag,
         "state": _h_state,
         "event": _h_event,

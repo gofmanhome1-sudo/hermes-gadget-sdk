@@ -493,6 +493,25 @@ def test_hello_declares_capabilities(devserver, make_sim):
     assert json.dumps(hello)  # serialisable
 
 
+def test_reply_mode_is_sent_in_hello_and_updated_while_connected(devserver, make_sim):
+    hub, _brain, url = devserver()
+    sim = make_sim(url)
+    assert sim.wait_screen("ready", timeout=10)
+    device_id = sim.status()["device_id"]
+    session = hub.get(device_id)
+    hello = next(m for m in sim.sent if m.get("type") == "hello")
+    assert hello["reply_mode"] == "both" and session.reply_mode == "both"
+    assert sim.console("set reply_mode text") == "@ok reply_mode"
+    assert sim.wait_for(lambda: session.reply_mode == "text", timeout=5)
+    assert any(m.get("type") == "reply.mode" and m.get("mode") == "text" for m in sim.sent)
+    # The choice is saved on the device and reaches the server again after a reconnect.
+    sim.console("reconnect")
+    assert sim.wait_screen("ready", timeout=10)
+    hello = [m for m in sim.sent if m.get("type") == "hello"][-1]
+    assert hello["reply_mode"] == "text"
+    assert hub.get(sim.status()["device_id"]).reply_mode == "text"
+
+
 def test_holding_cancel_starts_a_new_session(devserver, make_sim):
     hub, _brain, url = devserver()
     sim = make_sim(url)

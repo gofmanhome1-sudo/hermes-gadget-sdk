@@ -35,6 +35,36 @@ enum class TalkMode : uint8_t {
   Tap,   // tap to start, tap again (or pause) to send
 };
 
+// How a reply reaches the user: its text on screen, its voice on the speaker, or both.
+enum class ReplyMode : uint8_t {
+  TextOnly,      // TEXT_ONLY: the reply is shown, not spoken
+  VoiceOnly,     // VOICE_ONLY: the reply is spoken; prompts, errors and cards stay on screen
+  TextAndVoice,  // TEXT_AND_VOICE: the reply is shown and spoken (the default)
+};
+
+inline const char* reply_mode_code(ReplyMode mode) {
+  switch (mode) {
+    case ReplyMode::TextOnly: return "text";
+    case ReplyMode::VoiceOnly: return "voice";
+    case ReplyMode::TextAndVoice: return "both";
+    default: return "both";
+  }
+}
+
+inline ReplyMode parse_reply_mode(std::string_view value) {
+  if (value == "text") return ReplyMode::TextOnly;
+  if (value == "voice") return ReplyMode::VoiceOnly;
+  return ReplyMode::TextAndVoice;
+}
+
+inline ReplyMode next_reply_mode(ReplyMode mode) {
+  switch (mode) {
+    case ReplyMode::TextOnly: return ReplyMode::VoiceOnly;
+    case ReplyMode::VoiceOnly: return ReplyMode::TextAndVoice;
+    default: return ReplyMode::TextOnly;
+  }
+}
+
 // Static facts the port knows about the board and build.
 struct DeviceProfile {
   std::string board = "unknown";
@@ -394,6 +424,7 @@ class App {
   // --- introspection --------------------------------------------------------
   Screen screen() const { return model_.screen; }
   const UiModel& model() const { return model_; }
+  ReplyMode reply_mode() const { return reply_mode_; }
   const std::string& device_id() const { return device_id_; }
   bool paired() const { return paired_; }
   bool online() const { return phase_ == Phase::Online; }
@@ -528,6 +559,7 @@ class App {
   void drop_session(std::string_view reason);
   bool send(const json::Value& msg);
   void send_hello();
+  void send_reply_mode();
   bool can_talk() const;
   void start_listening(bool hands_free);
   void finish_listening();
@@ -678,10 +710,10 @@ class App {
   // `language` is auto: follow the language Hermes sends in `welcome` (English until it does).
   bool lang_auto_ = false;
   std::optional<i18n::Lang> hermes_lang_;  // from the last `welcome` that named one this firmware has
-  enum class Menu : uint8_t { Closed, Volume, Brightness, TalkMode, TouchTalk, Profile, ProfileGrid, Microphone, Speaker, Display, Inputs,
-                              Camera, Info, Power, BatteryAlert, BatteryAlertSound, ChargingNotice, ChargingSound, ChargedNotice, ChargedSound,
-                              WifiDeepSleep, IdleTimer, TouchWake, FaceDownSleep, Clock, PowerOff, WifiSetup, Phone, Language, DoubleHome,
-                              WakeTalk, Animation, SdLog, Back };
+  enum class Menu : uint8_t { Closed, Volume, Brightness, TalkMode, TouchTalk, Profile, ProfileGrid, Microphone, Speaker, Display,
+                               Inputs, Camera, Info, Power, BatteryAlert, BatteryAlertSound, ChargingNotice, ChargingSound, ChargedNotice,
+                               ChargedSound, WifiDeepSleep, IdleTimer, TouchWake, FaceDownSleep, Clock, PowerOff, WifiSetup, Phone, Language,
+                               DoubleHome, WakeTalk, Animation, SdLog, ReplyMode, ColorProfile, Back };
   enum class HardwareCheck : uint8_t { None, Microphone, Speaker, Display, Inputs };
   Menu menu_ = Menu::Closed;
   // The settings list's scroll in pixels, and where it eases to. It follows the
@@ -800,6 +832,8 @@ class App {
   bool motion_seen_ = false, face_down_ = false;
   bool face_down_sleep_ = false;      // the `face_down_sleep` setting
   bool touch_wake_ = true;            // the `touch_wake` setting
+  ReplyMode reply_mode_ = ReplyMode::TextAndVoice;  // the `reply_mode` setting: text, voice or both
+  ColorProfile color_profile_ = ColorProfile::Amber;  // the `color_profile` setting
   bool double_home_ = true;           // the `double_home` setting
   bool wifi_deep_sleep_ = true;       // the `wifi_deep_sleep` setting
   bool animation_ = true;              // the `animation` setting

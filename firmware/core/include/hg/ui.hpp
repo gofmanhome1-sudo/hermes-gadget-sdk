@@ -8,6 +8,7 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -93,11 +94,20 @@ struct SettingRow {
 // (ASCII and Latin-1), whatever case the name arrives in; "?" for an empty name.
 std::string profile_initial(std::string_view name);
 
+// The UI's color profile: background, bars, text and accents. The default is the dark amber
+// technical interface; every screen draws with the active profile.
+enum class ColorProfile : uint8_t { Amber, Blue, Green, Violet, Mono, Count };
+constexpr size_t kColorProfileCount = static_cast<size_t>(ColorProfile::Count);
+const char* color_profile_code(ColorProfile profile);
+std::optional<ColorProfile> parse_color_profile(std::string_view code);
+ColorProfile next_color_profile(ColorProfile profile);
+
 struct UiModel {
   Screen screen = Screen::Boot;
   Link link = Link::Offline;
   std::string title;     // top bar (device name)
   i18n::Lang lang = i18n::Lang::En;  // for the words the UI draws itself (top bar)
+  ColorProfile color_profile = ColorProfile::Amber;  // the `color_profile` setting
   std::string headline;  // header band, next to the indicator
   std::string detail;    // secondary line (status phrase, URL, error)
   std::string body;      // main text (reply, card body)
@@ -396,6 +406,7 @@ class Ui {
   DisplayInfo panel_;
   DisplayInfo info_;
   uint16_t bg_;  // background colour (see DisplayInfo::emissive)
+  ColorProfile color_profile_ = ColorProfile::Amber;  // the profile the last frame was drawn with
   int ox_ = 0, oy_ = 0;  // area origin on the panel
   // First panel row the framebuffer covers right now (see draw_bands); 0 unless
   // the display holds only a band of rows.

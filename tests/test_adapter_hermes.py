@@ -132,6 +132,12 @@ def test_speaking_devices_default_to_spoken_replies(gadget, make_sim):
     assert a._should_auto_tts_for_chat(mute.status()["device_id"]) is False
     a._auto_tts_disabled_chats.add(talker.status()["device_id"])  # what "/voice off" records
     assert a._should_auto_tts_for_chat(talker.status()["device_id"]) is False
+    a._auto_tts_disabled_chats.discard(talker.status()["device_id"])
+    session = a._session(talker.status()["device_id"])
+    session.reply_mode = "text"  # the device's Reply mode setting: TEXT_ONLY
+    assert a._should_auto_tts_for_chat(talker.status()["device_id"]) is False
+    session.reply_mode = "both"
+    assert a._should_auto_tts_for_chat(talker.status()["device_id"]) is True
 
 
 def _fake_tts(monkeypatch, tmp_path, *, fail=False, seconds=0.5):

@@ -7,6 +7,19 @@
 #include "hg/wifi_networks.hpp"
 
 namespace hg {
+namespace {
+
+i18n::Msg color_profile_msg(ColorProfile profile) {
+  switch (profile) {
+    case ColorProfile::Blue: return i18n::Msg::ColorProfileBlue;
+    case ColorProfile::Green: return i18n::Msg::ColorProfileGreen;
+    case ColorProfile::Violet: return i18n::Msg::ColorProfileViolet;
+    case ColorProfile::Mono: return i18n::Msg::ColorProfileMono;
+    default: return i18n::Msg::ColorProfileAmber;
+  }
+}
+
+}  // namespace
 
 bool App::settings_hold_live() const {
   return !prompt_showing() && !ota_busy() && !wifi_setup_open() && !phone_pairing_ && !alarm_;
@@ -29,6 +42,8 @@ bool App::menu_offered(Menu item) const {
     case Menu::ChargedNotice: return hal_.power != nullptr && hal_.display != nullptr;
     case Menu::ChargedSound: return hal_.power != nullptr && hal_.speaker != nullptr;
     case Menu::WifiDeepSleep: return hal_.power != nullptr && static_cast<bool>(current_wifi);
+    case Menu::ReplyMode: return hal_.speaker != nullptr;
+    case Menu::ColorProfile: return hal_.display != nullptr;
     case Menu::TouchTalk: return profile_.touch_screen && profile_.talk_key;
     case Menu::TouchWake: return profile_.touch_screen && profile_.wake_key && hal_.display != nullptr;
     case Menu::DoubleHome: return profile_.talk_key;
@@ -138,6 +153,12 @@ void App::settings_input(Button button, bool pressed) {
       break;
     case Menu::TalkMode:
       if (hal_.mic) console(talk_mode_ == TalkMode::Hold ? "set talk_mode tap" : "set talk_mode hold");
+      break;
+    case Menu::ReplyMode:
+      console(std::string("set reply_mode ") + reply_mode_code(next_reply_mode(reply_mode_)));
+      break;
+    case Menu::ColorProfile:
+      console(std::string("set color_profile ") + color_profile_code(next_color_profile(color_profile_)));
       break;
     case Menu::TouchTalk:
       console(touch_talk_ ? "set touch_talk off" : "set touch_talk on");
@@ -374,6 +395,8 @@ SettingRow App::settings_row(Menu item, const std::string& label, const std::str
     case Menu::ChargedSound: row.icon = Icon::Volume; row.kind = Kind::Toggle; row.level = charged_sound_; break;
     case Menu::WifiDeepSleep: row.icon = Icon::Wifi; row.kind = Kind::Toggle; row.level = wifi_deep_sleep_; break;
     case Menu::IdleTimer: row.icon = Icon::Timer; break;
+    case Menu::ReplyMode: row.icon = Icon::Talk; break;
+    case Menu::ColorProfile: row.icon = Icon::Screen; break;
     case Menu::TouchTalk: row.icon = Icon::Touch; row.kind = Kind::Toggle; row.level = touch_talk_; break;
     case Menu::TouchWake: row.icon = Icon::Touch; row.kind = Kind::Toggle; row.level = touch_wake_; break;
     case Menu::FaceDownSleep: row.icon = Icon::FaceDown; row.kind = Kind::Toggle; row.level = face_down_sleep_; break;
@@ -507,6 +530,16 @@ void App::settings_item(Menu item, UiModel& m) const {
     case Menu::TalkMode:
       m.detail = tr(Msg::TalkMode);
       m.body = tr(!hal_.mic ? Msg::NoMicDriver : talk_mode_ == TalkMode::Hold ? Msg::TalkModeHold : Msg::TalkModeTap);
+      break;
+    case Menu::ReplyMode:
+      m.detail = tr(Msg::ReplyMode);
+      m.body = tr(reply_mode_ == ReplyMode::TextOnly  ? Msg::ReplyModeText
+                 : reply_mode_ == ReplyMode::VoiceOnly ? Msg::ReplyModeVoice
+                                                       : Msg::ReplyModeBoth);
+      break;
+    case Menu::ColorProfile:
+      m.detail = tr(Msg::ColorProfile);
+      m.body = tr(Msg::ColorProfileBody, {tr(color_profile_msg(color_profile_))});
       break;
     case Menu::TouchTalk:
       m.detail = tr(Msg::TouchTalk);

@@ -1062,6 +1062,89 @@ TEST("app: reply audio plays through the speaker and barge-in stops it") {
   CHECK(r.app.screen() == hg::Screen::Listening);
 }
 
+TEST("app: reply_mode text keeps the reply on screen, voice keeps it off the screen, both does both") {
+  Rig r;
+  r.bring_online(true);
+  CHECK(r.app.reply_mode() == hg::ReplyMode::TextAndVoice);
+  // Default both: spoken and shown.
+  r.server(R"({"type":"turn.start","turn":"t"})");
+  r.server(R"({"type":"reply","turn":"t","text":"First answer"})");
+  r.server(R"({"type":"audio.start","stream":3,"rate":16000,"format":"pcm16"})");
+  CHECK(r.fake.spk_open && r.app.model().body == "First answer");
+  r.server(R"({"type":"audio.end","stream":3})");
+  r.server(R"({"type":"turn.end","turn":"t","outcome":"success"})");
+  r.advance(200);
+  // Text only: no speaker, the full text on screen, and the server is told.
+  CHECK_EQ(r.app.console("set reply_mode text"), "@ok reply_mode");
+  CHECK_EQ(r.fake.kv["reply_mode"], std::string("text"));
+  CHECK(r.app.reply_mode() == hg::ReplyMode::TextOnly);
+  const Value* mode = r.fake.last("reply.mode");
+  CHECK(mode && (*mode)["mode"].as_string() == "text");
+  r.server(R"({"type":"turn.start","turn":"t2"})");
+  r.server(R"({"type":"reply","turn":"t2","text":"Second answer"})");
+  r.server(R"({"type":"audio.start","stream":4,"rate":16000,"format":"pcm16"})");
+  CHECK(!r.fake.spk_open);
+  CHECK(r.app.screen() == hg::Screen::Responding && !r.app.model().hero);
+  CHECK_EQ(r.app.model().body, std::string("Second answer"));
+  r.server(R"({"type":"audio.end","stream":4})");
+  r.server(R"({"type":"turn.end","turn":"t2","outcome":"success"})");
+  r.advance(200);
+  // Voice only: the reply is spoken, the reply text stays off the screen.
+  CHECK_EQ(r.app.console("set reply_mode voice"), "@ok reply_mode");
+  r.server(R"({"type":"turn.start","turn":"t3"})");
+  r.server(R"({"type":"reply","turn":"t3","text":"Third answer"})");
+  CHECK(r.app.model().body.empty());
+  r.server(R"({"type":"audio.start","stream":5,"rate":16000,"format":"pcm16"})");
+  CHECK(r.fake.spk_open);
+  CHECK(r.app.screen() == hg::Screen::Responding && r.app.model().body.empty());
+  r.server(R"({"type":"audio.end","stream":5})");
+  r.server(R"({"type":"turn.end","turn":"t3","outcome":"success"})");
+  r.advance(200);
+  CHECK(r.app.screen() == hg::Screen::Ready && r.app.model().body.empty());
+  // Back to both, and bad values are refused.
+  CHECK_EQ(r.app.console("set reply_mode both"), "@ok reply_mode");
+  CHECK_EQ(r.app.console("set reply_mode wrong"), "@error reply_mode must be text, voice or both");
+}
+
+TEST("app: color_profile is saved, reaches the model, and bad values are refused") {
+  Rig r;
+  CHECK(r.app.model().color_profile == hg::ColorProfile::Amber);
+  CHECK_EQ(r.app.console("set color_profile blue"), "@ok color_profile");
+  CHECK_EQ(r.fake.kv["color_profile"], std::string("blue"));
+  CHECK(r.app.model().color_profile == hg::ColorProfile::Blue);
+  const std::string status = r.app.status_json();
+  CHECK(status.find("\"color_profile\":\"blue\"") != std::string::npos);
+  CHECK(status.find("\"reply_mode\":\"both\"") != std::string::npos);
+  // A restart keeps it.
+  Rig again;
+  again.fake.kv["color_profile"] = "green";
+  again.fake.kv["reply_mode"] = "text";
+  again.app.begin();
+  CHECK(again.app.model().color_profile == hg::ColorProfile::Green);
+  CHECK(again.app.reply_mode() == hg::ReplyMode::TextOnly);
+  CHECK_EQ(r.app.console("set color_profile wrong"), "@error color_profile must be one of: amber blue green violet mono");
+}
+
+TEST("ui: a color profile repaints the panel, and the default comes back") {
+  FakeHal display;
+  hg::Ui ui(display);
+  hg::UiModel m;
+  m.screen = hg::Screen::Ready;
+  m.link = hg::Link::Online;
+  m.color_profile = hg::ColorProfile::Amber;
+  ui.render(m);
+  const auto amber = display.fb;
+  m.color_profile = hg::ColorProfile::Blue;
+  ui.render(m);
+  CHECK(display.fb != amber);
+  m.color_profile = hg::ColorProfile::Amber;
+  ui.render(m);
+  CHECK(display.fb == amber);
+  CHECK(hg::parse_color_profile("violet") == hg::ColorProfile::Violet);
+  CHECK(hg::next_color_profile(hg::ColorProfile::Mono) == hg::ColorProfile::Amber);
+  CHECK(!hg::parse_color_profile("rainbow"));
+}
+
 // Stands in for an Opus decoder: each packet byte becomes four samples, and a packet starting
 // 0xFF is one it cannot decode.
 struct FakeDecoder : hg::AudioDecoder {
@@ -5577,7 +5660,7 @@ TEST("language: English by default, and set language switches the device's own t
 // The codes `set language` names: Chinese and Japanese only where the build offers them (with
 // the 12x12 font, or HG_I18N_OFFER_ALL).
 const bool kOffersCjk = hg::i18n::offered(hg::i18n::Lang::Zh);
-const std::string kLanguageCodes = kOffersCjk ? "en es de zh ja auto" : "en es de auto";
+const std::string kLanguageCodes = kOffersCjk ? "en es de ru zh ja auto" : "en es de ru auto";
 
 TEST("language: an unknown code is refused and changes nothing") {
   Rig r;
@@ -5621,6 +5704,12 @@ TEST("language: the settings menu has a Language item that steps through the lan
   CHECK_EQ(r.app.model().headline, std::string("Optionen"));
   CHECK_EQ(r.app.model().detail, std::string("Sprache / Language"));
   CHECK(r.app.model().body.find("Deutsch") != std::string::npos);
+  r.app.console("talk");
+  r.app.console("release");
+  CHECK_EQ(r.fake.kv["language"], std::string("ru"));
+  CHECK_EQ(r.app.model().detail, std::string("Язык / Language"));
+  CHECK_EQ(r.app.model().headline, std::string("Настройки"));
+  CHECK(r.app.model().body.find("Русский") != std::string::npos);
   r.app.console("talk");
   r.app.console("release");
   if (kOffersCjk) {  // drawn only with the 12x12 font
