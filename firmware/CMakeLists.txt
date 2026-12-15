@@ -13,6 +13,15 @@ add_library(hgsim SHARED sim/src/hgsim.cpp)
 target_include_directories(hgsim PUBLIC sim/include)
 target_link_libraries(hgsim PRIVATE hg_core)
 set_target_properties(hgsim PROPERTIES CXX_VISIBILITY_PRESET hidden)
+if(WIN32)
+  # MinGW would name the library "libhgsim.dll"; the Python host looks for "hgsim.dll".
+  set_target_properties(hgsim PROPERTIES PREFIX "")
+endif()
+if(MINGW)
+  # The DLL is loaded from an arbitrary location via ctypes; link the MinGW runtime
+  # in so no libstdc++/libgcc/libwinpthread DLLs need to sit on the search path.
+  set_target_properties(hgsim PROPERTIES LINK_FLAGS "-static")
+endif()
 if(MSVC)
   target_compile_options(hgsim PRIVATE /utf-8)
   # Keep the DLL next to the build root regardless of configuration.
