@@ -42,6 +42,8 @@ namespace {
 #define HG_BOARD_NAME "esp32-s3-korvo-2"
 #elif CONFIG_HG_BOARD_LCDWIKI_ES3C28P
 #define HG_BOARD_NAME "lcdwiki-es3c28p"
+#elif CONFIG_HG_BOARD_LCDWIKI_ES3C40P
+#define HG_BOARD_NAME "lcdwiki-es3c40p"
 #elif CONFIG_HG_BOARD_CORES3
 #define HG_BOARD_NAME "m5stack-cores3"
 #elif CONFIG_HG_BOARD_STICKS3
@@ -1052,6 +1054,65 @@ BoardConfig make() {
   b.latch_power = {true, 9, -1, -1, -1, 2};
   b.latch_power.power_off_supported = false;
   b.latch_power.usb_external_power = true;
+  return b;
+}
+#elif CONFIG_HG_BOARD_LCDWIKI_ES3C40P
+// LCDWIKI ES3C40P (QDtech): 4.0" 320x480 IPS ST7796S over SPI, FT6336U touch,
+// one ES8311 for the speaker and the analog MEMS microphone, FM8002E amplifier
+// on GPIO 1 (active low). 16 MB QSPI flash, 8 MB octal PSRAM. The touch, the
+// codec and the I2C header share one bus. Same pin map as the ES3C28P, which
+// is the upstream xiaozhi-esp32 4.0" board (quandong/esp32-s3-spi-4.0). The
+// panel's reset is CHIP_PU, shared with the ESP32-S3, so it has no GPIO.
+// Pins: docs/hardware.md#lcdwiki-es3c40p
+BoardConfig make() {
+  BoardConfig b{};
+  b.name = kBoardName;
+  // GPIO 1 enables the speaker amplifier, active low. CodecAudioConfig::pa is
+  // active high, so hold it low from boot as a rail: the amplifier stays on,
+  // as it does on boards whose pa goes through esp_codec_dev.
+  b.power_rails[0] = {1, false};
+  b.power_rails_settle_ms = 10;
+  // Portrait. The upstream 4.0" board runs this glass with mirror_x, BGR and
+  // invert and no swap; the panel's built-in init sequence leaves it in the
+  // native orientation, so the standard ops below apply exactly that.
+  b.lcd.enabled = true;
+  b.lcd.controller = LcdController::St7796;
+  b.lcd.width = 320;
+  b.lcd.height = 480;
+  b.lcd.swap_xy = false;
+  b.lcd.mirror_x = true;
+  b.lcd.mirror_y = false;
+  b.lcd.invert = true;  // IPS glass; upstream inverts too
+  b.lcd.bgr = true;
+  b.lcd.mosi = 11;
+  b.lcd.sclk = 12;
+  b.lcd.cs = 10;
+  b.lcd.dc = 46;
+  b.lcd.rst = -1;
+  b.lcd.backlight = 45;
+  b.lcd.spi_mhz = 40;  // upstream's clock for this panel
+  b.i2c = {16, 15, 400000};
+  b.codec.enabled = true;
+  b.codec.mclk = 4;
+  b.codec.bclk = 5;
+  b.codec.ws = 7;
+  b.codec.dout = 8;
+  b.codec.din = 6;
+  b.codec.pa = -1;  // see power_rails above
+  b.codec.mic = MicCodec::Es8311;
+  // Same mic chain as the ES3C28P (42 dB measured there); re-measure here.
+  b.codec.mic_gain_db = 42.0f;
+  b.touch.enabled = true;
+  b.touch.controller = TouchController::Ft5x06;  // the FT6336U is FT5x06-compatible
+  b.touch.addr = 0x38;
+  b.touch.rst = 18;
+  b.touch.int_gpio = 17;
+  b.touch.width = 320;
+  b.touch.height = 480;
+  b.touch.ppi = 144;  // 320x480 across a 4.0 inch diagonal
+  b.buttons = {0, -1, -1, -1};  // BOOT
+  b.talk_label = "BOOT";
+  b.cancel_label = "Swipe down";
   return b;
 }
 #elif CONFIG_HG_BOARD_CORES3

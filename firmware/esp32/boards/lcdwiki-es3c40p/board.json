@@ -1,0 +1,6 @@
+{
+  "title": "LCDWIKI ES3C40P",
+  "summary": "4.0 inch 320×480 touchscreen, onboard microphone and speaker output. Experimental.",
+  "docs": "docs/hardware.md#lcdwiki-es3c40p",
+  "ready_made": true
+}

@@ -463,6 +463,42 @@ On a good boot the panel logs `ili9341 240x320 ready`. Run the [hardware checkli
 
 References: the LCDWIKI ES3C28P & ES3N28P product specification sheet V1.0 (2025-06-14), for the pin mapping, the FT6336G address and the active-low amplifier enable; and [xiaozhi-esp32's `freenove-esp32s3-display-2.8-lcd` board](https://github.com/78/xiaozhi-esp32/tree/d91d6824309d12df5fc3db5edf8145ee829135d7/main/boards/freenove-esp32s3-display-2.8-lcd) at commit `d91d6824309d12df5fc3db5edf8145ee829135d7` (MIT), for the ES8311 codec, the inverted amplifier enable, color inversion, BGR order, the SPI clock and the battery divider. The source of those facts is listed in [THIRD_PARTY_NOTICES](../THIRD_PARTY_NOTICES.md).
 
+## LCDWIKI ES3C40P
+
+Use `lcdwiki-es3c40p` for the LCDWIKI ES3C40P (Shenzhen QDtech): a 4.0 inch IPS display module with an ESP32-S3, 16 MB QSPI flash and 8 MB octal PSRAM. It carries the same pin map as the [ES3C28P](#lcdwiki-es3c28p), which is also the pin map of upstream [xiaozhi-esp32's `quandong/esp32-s3-spi-4.0` board](https://github.com/goodtft/xiaozhi-esp32-QD/blob/c16f0d3010d5/main/boards/quandong/esp32-s3-spi-4.0/config.h). The only differences are the display controller (ST7796S, 320×480) and the touch controller revision (FT6336U). This port is experimental and not yet hardware-verified.
+
+| Part | Connection |
+|---|---|
+| ST7796S 320×480 IPS | SPI MOSI 11, clock 12, CS 10, DC 46, MISO 13 (unused). Reset is CHIP_PU, shared with the ESP32-S3. Backlight 45, active high |
+| FT6336U touch | I2C 0x38, reset 18, interrupt 17 |
+| I2C | SDA 16, SCL 15, 400 kHz. Shared by the touch controller, the codec and the 4-pin I2C header |
+| ES8311 speaker and microphone | MCLK 4, BCLK 5, WS 7, DOUT 8, DIN 6. The onboard MEMS microphone goes into the ES8311's ADC |
+| Speaker amplifier (FM8002E) | Enable on GPIO 1, active low, held low from boot as a power rail |
+| Boot button | GPIO 0 (BOOT) |
+
+The panel runs in portrait with X mirrored, BGR order and color inversion on, exactly as the upstream 4.0 inch board configures the same glass; the ST7796S component's built-in init sequence leaves the panel in its native orientation and the standard panel ops apply the rest. The SPI clock is 40 MHz, as upstream uses. Touch alignment follows the FT5x06 path (no swap or mirror) with the panel's 144 ppi; verify it at the four corners on hardware. The mic gain starts at the ES3C28P's measured 42 dB and needs re-measuring on this board. This profile declares no battery: neither the user specification nor the upstream board lists one, and none is claimed until a unit is opened.
+
+To preview the layout, run `hermes-gadget sim --board sim-320x480-es3c40p`.
+
+Hold the screen or BOOT to talk and swipe down to cancel. The RGB LED on GPIO 42 has a built-in control IC, so the plain `led.set` action does not drive it and it stays off.
+
+Back up the factory image before the first flash:
+
+```bash
+esptool.py --chip esp32s3 read_flash 0 0x1000000 lcdwiki-es3c40p-factory.bin
+```
+
+```bash
+cd firmware/esp32
+pio run -e lcdwiki-es3c40p -t upload -t monitor
+```
+
+The USB-C port handles flashing and the serial console. Hold BOOT, press and release RESET, then release BOOT to force download mode. For ESP-IDF, use `SDKCONFIG_DEFAULTS="sdkconfig.defaults;boards/lcdwiki-es3c40p/sdkconfig.defaults"` with a separate build directory and sdkconfig. Phone setup, pairing and OTA use the same flows as the other ESP32 boards.
+
+On a good boot the panel logs `st7796 320x480 ready`. Run the [hardware checklist](hardware-validation.md) first for orientation and colors, then touch alignment at the four corners, the speaker (no sound means check the amplifier enable on GPIO 1), the microphone and Wi-Fi setup.
+
+References: the LCDWIKI 4.0 inch ESP32-S3 display product page, for the part list (ST7796S, FT6336U, ES8311, FM8002E); and [xiaozhi-esp32-QD's `quandong/esp32-s3-spi-4.0` board](https://github.com/goodtft/xiaozhi-esp32-QD/blob/c16f0d3010d5/main/boards/quandong/esp32-s3-spi-4.0/esp32-s3-spi-4.0.cc) at commit `c16f0d3010d5` (MIT), for the pin map, the ST7796S orientation, the 40 MHz SPI clock and the amplifier enable. The source of those facts is listed in [THIRD_PARTY_NOTICES](../THIRD_PARTY_NOTICES.md).
+
 ## ESP32-S3-BOX-3
 
 Use `esp32-s3-box-3` for Espressif's BOX-3 with 16 MB flash and 16 MB octal PSRAM. The [original BOX](#esp32-s3-box) has its own profile. BOX-Lite needs a different profile. This port is experimental. A [partial physical report](hardware-validation.md#espressif-esp32-s3-box-3-partial-physical-report) covers one ILI9342/GT911 unit; the ST7789/TT21100 revision has none.

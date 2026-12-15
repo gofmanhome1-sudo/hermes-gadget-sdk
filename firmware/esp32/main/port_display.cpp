@@ -14,6 +14,7 @@
 #include "esp_lcd_gc9a01.h"
 #include "esp_lcd_panel_st7789.h"
 #include "esp_lcd_spd2010.h"
+#include "esp_lcd_st7796.h"
 #include "esp_log.h"
 #include "esp_rom_sys.h"
 #include "panel_box3.hpp"
@@ -105,6 +106,7 @@ bool SpiDisplay::begin(const LcdConfig& cfg, i2c_master_bus_handle_t i2c_bus) {
     return false;
   }
   bool ili9341 = cfg.controller == LcdController::Ili9341;
+  const bool st7796 = cfg.controller == LcdController::St7796;
   bool cores3_e = false;
   if (cfg.controller == LcdController::Box3) {
     if (!i2c_bus) return false;
@@ -120,6 +122,7 @@ bool SpiDisplay::begin(const LcdConfig& cfg, i2c_master_bus_handle_t i2c_bus) {
                      : cfg.controller == LcdController::Spd2010 ? "spd2010"
                      : qspi ? "st77916" : gc9a01 ? "gc9a01"
                      : cfg.controller == LcdController::Ili9341 ? "ili9341"
+                     : st7796 ? "st7796"
                      : ili9341 ? "ili9342" : "st7789";
   if (cfg.controller == LcdController::CoreS3) {
     if (!i2c_bus) return false;
@@ -307,6 +310,10 @@ bool SpiDisplay::begin(const LcdConfig& cfg, i2c_master_bus_handle_t i2c_bus) {
     if (!esp_ok(esp_lcd_new_panel_ili9341(io_, &panel_cfg, &panel_), TAG, "esp_lcd_new_panel_ili9341")) return false;
   } else if (gc9a01) {
     if (!esp_ok(esp_lcd_new_panel_gc9a01(io_, &panel_cfg, &panel_), TAG, "esp_lcd_new_panel_gc9a01")) return false;
+  } else if (st7796) {
+    // vendor_config stays empty: the component's built-in ST7796 init sequence.
+    // Orientation comes from the standard ops below, as on the upstream 4.0" board.
+    if (!esp_ok(esp_lcd_new_panel_st7796(io_, &panel_cfg, &panel_), TAG, "esp_lcd_new_panel_st7796")) return false;
   } else {
     if (!esp_ok(esp_lcd_new_panel_st7789(io_, &panel_cfg, &panel_), TAG, "esp_lcd_new_panel_st7789")) return false;
   }
